@@ -7,6 +7,8 @@ mod annotation_api;
 mod application;
 mod host_ops;
 mod interaction_api;
+mod message_api;
+pub use message_api::{MessageKind, MessageRequest, MessageResponse};
 pub use host_ops::{LifecyclePrompt, PromptRequest, PromptResponse, PromptServices};
 pub use interaction_api::{CELL_CONTROL_CONSTANTS, InteractionKind, InteractionRequest, InteractionResponse, InteractionServices};
 pub use print_api::{PrintOperation, PrintRequest, PrintResponse, PrintServices};
@@ -162,6 +164,7 @@ pub struct Bridge {
     document_code_names: Arc<RwLock<std::collections::BTreeSet<String>>>,
     closed: bool,
     operations: host_ops::Operations,
+    message_services: bool,
     lifecycle_handlers: std::sync::atomic::AtomicBool,
     find: search::FindState,
     scan_work: usize,
@@ -195,6 +198,7 @@ impl Bridge {
             document_code_names: Arc::new(RwLock::new(std::collections::BTreeSet::new())),
             closed: false,
             operations: Default::default(),
+            message_services: false,
             lifecycle_handlers: std::sync::atomic::AtomicBool::new(false),
             find: search::FindState::default(),
             scan_work: 0,
@@ -909,6 +913,12 @@ impl Host for WorkbookHost<'_> {
             }
             Err(e) => Reply::Error(e),
         }
+    }
+    fn invoke_intrinsic(&mut self, call: vba_foreign::HostIntrinsicCall) -> Reply {
+        if let Some(reply) = self.bridge.intrinsic(self.session, &call) {
+            return reply;
+        }
+        Reply::Error(failure(5, format!("intrinsic host service unavailable: {}", call.intrinsic)))
     }
     fn resume(&mut self, token: u64) -> Reply {
         if let Err(error) = self.bridge.check(self.session) {

@@ -47,6 +47,7 @@ pub(crate) struct Operation {
     window_close: Option<u64>,
 }
 enum Action {
+    Message { request: super::MessageRequest, delivered: bool, response: Option<HostResult<Value>> },
     Interaction { request: Option<super::InteractionRequest>, expected: super::InteractionKind, response: Option<HostResult<Value>> },
     Print { request: Option<super::print_api::PrintOperation>, response: Option<HostResult<Value>> },
     Procedure(SuspendedCall),
@@ -170,6 +171,34 @@ impl Bridge {
             Ok(r) => expected.response(r),
             Err(e) => Err(failure(1004, e)),
         });
+        Ok(())
+    }
+    /// Lets macros raise `MsgBox` and `InputBox`; take and answer them between ticks.
+    pub fn set_message_services(&mut self, available: bool) {
+        self.message_services = available;
+    }
+    pub(crate) fn add_message(&mut self, request: super::MessageRequest) -> HostResult<u64> {
+        let doc = self.doc;
+        self.add_operation(doc, VecDeque::from([Action::Message { request, delivered: false, response: None }]))
+    }
+    pub fn take_message_request(&mut self) -> Option<super::MessageRequest> {
+        self.operations.pending.iter_mut().find_map(|(token, op)| match op.actions.front_mut() {
+            Some(Action::Message { request, delivered, response: None }) if !*delivered => {
+                *delivered = true;
+                Some(super::MessageRequest { token: *token, ..request.clone() })
+            }
+            _ => None,
+        })
+    }
+    pub fn respond_to_message(&mut self, token: u64, response: super::MessageResponse) -> HostResult<()> {
+        let op = self.operations.pending.get_mut(&token).ok_or_else(|| failure(91, "stale message request"))?;
+        let Some(Action::Message { request, response: slot, .. }) = op.actions.front_mut() else {
+            return Err(failure(5, "not waiting for a message"));
+        };
+        if slot.is_some() {
+            return Err(failure(5, "message already answered"));
+        }
+        *slot = Some(super::message_api::response_value(&request.kind, response));
         Ok(())
     }
     pub fn set_prompt_services(&mut self, services: PromptServices) {
@@ -380,6 +409,14 @@ impl Bridge {
                 return Ok(());
             };
             match action {
+                Action::Message { request, delivered, response } => {
+                    if let Some(result) = response {
+                        op.result = result;
+                    } else {
+                        op.actions.push_front(Action::Message { request, delivered, response: None });
+                        return Ok(());
+                    }
+                }
                 Action::Interaction { request, expected, response } => {
                     if let Some(result) = response {
                         op.result = match (expected, result) {

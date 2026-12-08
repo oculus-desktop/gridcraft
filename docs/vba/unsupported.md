@@ -326,7 +326,7 @@ does not configure the following ambient services.
 | `Format`, `Format$`, `FormatCurrency`, `FormatDateTime`, `FormatNumber`, `FormatPercent`, `Error`, `Error$` | Require a locale/calendar formatting or localized error-description provider |
 | `DateValue`, `TimeValue`, `MonthName`, `WeekdayName`; localized string-to-date/number conversions | Require date parsing, locale names or numeric parsing services; numeric Gregorian date operations have a separate supported path |
 | Text comparison in `StrComp`, `InStr`, `InStrRev`, `Replace`, `Split` or `Filter`, including `Option Compare Text` | The configured comparison provider supports Binary mode; locale Text collation is not injected |
-| `MsgBox`, `InputBox`, `InputBox$`, `DoEvents` | No generic language-intrinsic UI/scheduler service is connected; native object-model dialogs are a different API |
+| `MsgBox`, `InputBox`, `InputBox$` without a host message service | A host enables them with `Bridge::set_message_services`; `xpos`, `ypos` and help arguments are ignored |
 | `Command`, `Command$`, `Environ`, `Environ$` | Ambient process arguments and environment variables are not exposed |
 | `Dir`, `Dir$`, `CurDir`, `CurDir$`, `EOF`, `FileAttr`, `FileDateTime`, `FileLen`, `FreeFile`, `GetAttr`, `Input`, `Input$`, `Loc`, `LOF`, `Seek` | No general VBA filesystem, file-handle or directory-enumeration service is injected; Workbooks.Open/Save use the bounded native file service instead |
 | `GetSetting`, `GetAllSettings` | No operating-system settings/registry provider is injected |
