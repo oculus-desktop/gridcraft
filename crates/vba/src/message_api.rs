@@ -70,6 +70,23 @@ impl Bridge {
         if name == "doevents" {
             return Some(Reply::Complete(Completion { value: Value::Integer(0), writes: vec![] }));
         }
+        if matches!(name.as_str(), "environ" | "environ$") {
+            // The process environment stays out of reach: only the user's name is answered,
+            // and any other variable is refused.
+            let variable = call.arguments.first().and_then(Option::as_ref).map(text).transpose();
+            return Some(
+                match self.check(session).and(variable).and_then(|variable| {
+                    if variable.is_some_and(|v| v.eq_ignore_ascii_case("USERNAME") || v.eq_ignore_ascii_case("USER")) {
+                        values::vba_text(&self.user_name)
+                    } else {
+                        Err(failure(5, "environment variables are not available to macros"))
+                    }
+                }) {
+                    Ok(value) => Reply::Complete(Completion { value, writes: vec![] }),
+                    Err(e) => Reply::Error(e),
+                },
+            );
+        }
         if name == "createobject" {
             let class = call.arguments.first().and_then(Option::as_ref).map(text).transpose();
             return Some(

@@ -7295,7 +7295,7 @@ dependencies = [
 [[package]]
 name = "vba-compiler"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
  "vba-foreign",
@@ -7308,7 +7308,7 @@ dependencies = [
 [[package]]
 name = "vba-debug"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
  "vba-vm",
@@ -7317,12 +7317,12 @@ dependencies = [
 [[package]]
 name = "vba-diagnostics"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 
 [[package]]
 name = "vba-foreign"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
  "vba-values",
@@ -7331,7 +7331,7 @@ dependencies = [
 [[package]]
 name = "vba-ide"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-compiler",
  "vba-debug",
@@ -7348,7 +7348,7 @@ dependencies = [
 [[package]]
 name = "vba-ir"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
  "vba-values",
@@ -7357,7 +7357,7 @@ dependencies = [
 [[package]]
 name = "vba-project"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "cfb",
  "encoding_rs",
@@ -7368,7 +7368,7 @@ dependencies = [
 [[package]]
 name = "vba-runtime"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "encoding_rs",
  "vba-diagnostics",
@@ -7378,7 +7378,7 @@ dependencies = [
 [[package]]
 name = "vba-semantics"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
  "vba-foreign",
@@ -7390,7 +7390,7 @@ dependencies = [
 [[package]]
 name = "vba-syntax"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
 ]
@@ -7398,7 +7398,7 @@ dependencies = [
 [[package]]
 name = "vba-ui-egui"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "egui",
  "vba-ide",
@@ -7407,7 +7407,7 @@ dependencies = [
 [[package]]
 name = "vba-values"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
 ]
@@ -7415,7 +7415,7 @@ dependencies = [
 [[package]]
 name = "vba-vm"
 version = "0.1.0"
-source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=ef82270069b4961291d31cd4d3420ae7678fafe4#ef82270069b4961291d31cd4d3420ae7678fafe4"
+source = "git+https://github.com/oculus-desktop/tiny-vba.git?rev=77571baf24df7fc89f178d8f1b49655394e1dc4d#77571baf24df7fc89f178d8f1b49655394e1dc4d"
 dependencies = [
  "vba-diagnostics",
  "vba-foreign",

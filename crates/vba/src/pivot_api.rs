@@ -59,6 +59,8 @@ pub(crate) fn source(s: &Session, sheet: usize, pt: &PivotTable) -> HostResult<p
     }
     Ok(src)
 }
+/// `Feature::part` of a cache that has no table yet.
+const NEW_CACHE: i32 = -1;
 fn pivots(s: &Session, sheet: Option<usize>, kind: &'static str) -> HostResult<Vec<Feature>> {
     let d = s.doc().map_err(|e| failure(91, e.to_string()))?;
     let mut out = Vec::new();
@@ -156,6 +158,9 @@ impl Bridge {
     fn pivot_dispatch(&mut self, s: &mut Session, f: &Feature, call: &HostCall) -> HostResult<Value> {
         if matches!(f.kind, "PivotCaches" | "PivotTables") {
             return self.pivot_collection(s, f, call);
+        }
+        if f.kind == "PivotCache" && f.part == NEW_CACHE {
+            return self.new_cache(s, f, call);
         }
         let (sheet, pt) = lookup(s, f)?;
         let m = call.member.to_ascii_lowercase();
@@ -352,6 +357,17 @@ impl Bridge {
                 self.feature(n.clone())
             }
             "add" if kind == "PivotTable" => self.pivot_add(s, f, call),
+            "create" if f.kind == "PivotCaches" => {
+                let a = arguments(call, &["SourceType", "SourceData", "Version"])?;
+                if numeric_index(required(&a, 0)?)? != 1 {
+                    return Err(failure(1004, "only local database sources are supported"));
+                }
+                let active = s.doc().map_err(|e| failure(91, e.to_string()))?.wb.active_sheet();
+                let mut cache = Feature::new("PivotCache", Some(active));
+                cache.text = Some(self.pivot_source_arg(s, required(&a, 1)?, active)?);
+                cache.part = NEW_CACHE;
+                self.feature(cache)
+            }
             _ => Err(failure(1004, "native caches are report-owned; unattached/shared/provider caches are unavailable")),
         }
     }
@@ -425,7 +441,28 @@ impl Bridge {
         }
         let sheet = f.sheet.ok_or_else(|| failure(1004, "destination worksheet required"))?;
         let src = self.pivot_source_arg(s, required(&a, 1)?, sheet)?;
-        let destination = match required(&a, 2)? {
+        self.pivot_insert(s, sheet, src, required(&a, 2)?, &a[3])
+    }
+    /// A cache from `PivotCaches.Create`: it holds the source until a table is made from it.
+    fn new_cache(&mut self, s: &mut Session, f: &Feature, call: &HostCall) -> HostResult<Value> {
+        if !call.member.eq_ignore_ascii_case("createpivottable") {
+            return Err(failure(1004, "create a PivotTable from this cache first"));
+        }
+        let a = arguments(call, &["TableDestination", "TableName", "ReadData", "DefaultVersion"])?;
+        let src = f.text.clone().ok_or_else(|| failure(91, "pivot source"))?;
+        let destination = required(&a, 0)?;
+        let wb = &s.doc().map_err(|e| failure(91, e.to_string()))?.wb;
+        let sheet = match destination {
+            Value::Object(r) => match self.object(s, *r)? {
+                Object::Range(si, _) => si,
+                _ => return Err(failure(13, "destination Range required")),
+            },
+            v => pv::resolve_source(wb, &string(v)?, wb.active_sheet()).map_err(|e| failure(1004, e))?.0,
+        };
+        self.pivot_insert(s, sheet, src, destination, &a[1])
+    }
+    fn pivot_insert(&mut self, s: &mut Session, sheet: usize, src: String, destination: &Value, name: &Value) -> HostResult<Value> {
+        let destination = match destination {
             Value::Object(r) => {
                 let Object::Range(si, r) = self.object(s, *r)? else {
                     return Err(failure(13, "destination Range required"));
@@ -454,8 +491,8 @@ impl Bridge {
             return Err(failure(1004, "destination protected or pivot budget exceeded"));
         }
         let mut p = json!({"source":src,"destination":destination,"activate":false});
-        if !absent(&a[3]) {
-            let name = string(&a[3])?;
+        if !absent(name) {
+            let name = string(name)?;
             if name.is_empty() || name.len() > 255 {
                 return Err(failure(1004, "pivot name bounds"));
             }
@@ -556,7 +593,7 @@ pub(crate) fn descriptors() -> Vec<super::MemberDescriptor> {
         ("PivotCaches","Count","Property Get Count() As Long",super::MemberAvailability::Implemented),
         ("PivotCaches","Item","Function Item(Index As Variant) As PivotCache",super::MemberAvailability::Implemented),
         ("PivotTables","Add","Function Add(SourceType As XlPivotTableSourceType, SourceData As Variant, TableDestination As Variant, Optional TableName As Variant, Optional ReadData As Variant, Optional DefaultVersion As Variant) As PivotTable",super::MemberAvailability::Implemented),
-        ("PivotCaches","Create","Function Create(SourceType As XlPivotTableSourceType, Optional SourceData As Variant, Optional Version As Variant) As PivotCache",super::MemberAvailability::OutOfScope),
+        ("PivotCaches","Create","Function Create(SourceType As XlPivotTableSourceType, Optional SourceData As Variant, Optional Version As Variant) As PivotCache",super::MemberAvailability::Implemented),
         ("PivotCache","Parent","Property Get Parent() As Workbook",super::MemberAvailability::Implemented),
         ("PivotCache","Application","Property Get Application() As Application",super::MemberAvailability::Implemented),
         ("PivotCache","SourceData","Property SourceData As Variant",super::MemberAvailability::Implemented),
@@ -565,7 +602,7 @@ pub(crate) fn descriptors() -> Vec<super::MemberDescriptor> {
         ("PivotCache","RecordCount","Property Get RecordCount() As Long",super::MemberAvailability::Implemented),
         ("PivotCache","Index","Property Get Index() As Long",super::MemberAvailability::Implemented),
         ("PivotCache","Refresh","Sub Refresh()",super::MemberAvailability::Implemented),
-        ("PivotCache","CreatePivotTable","Function CreatePivotTable() As Object",super::MemberAvailability::OutOfScope),
+        ("PivotCache","CreatePivotTable","Function CreatePivotTable(TableDestination As Variant, Optional TableName As Variant) As PivotTable",super::MemberAvailability::Implemented),
         ("PivotCache","CreatePivotChart","Function CreatePivotChart() As Object",super::MemberAvailability::OutOfScope),
         ("PivotCache","MakeConnection","Function MakeConnection() As Object",super::MemberAvailability::OutOfScope),
         ("PivotTable","Parent","Property Get Parent() As Worksheet",super::MemberAvailability::Implemented),

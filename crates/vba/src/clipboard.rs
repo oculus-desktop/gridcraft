@@ -113,6 +113,9 @@ impl Bridge {
 
     pub(crate) fn copy_range(&mut self, session: &mut Session, sheet: usize, range: &Range, call: &HostCall) -> HostResult<Value> {
         let args = arguments(call, &["Destination"])?;
+        if range.areas.len() > 1 && args.first().is_some_and(|v| matches!(v, Value::Object(_))) {
+            return self.copy_areas(session, sheet, range, &args);
+        }
         let rect = range.rectangle()?;
         if rect.count() > MAX_CELLS as u64 {
             return Err(failure(7, "clipboard cell budget exceeded"));
@@ -141,6 +144,51 @@ impl Bridge {
             return Err(failure(13, "Range.Copy Destination must be a Range"));
         }
         session.execute("edit.copy", json!({"sheet":sheet,"range":rect.a1()})).map_err(|e| failure(1004, e.to_string()))?;
+        Ok(Value::Empty)
+    }
+
+    /// Areas that line up (the visible rows of a filter, say) land as one closed-up block.
+    fn copy_areas(&mut self, session: &mut Session, sheet: usize, range: &Range, args: &[Value]) -> HostResult<Value> {
+        range.validate()?;
+        if range.count()? > MAX_CELLS as u64 {
+            return Err(failure(7, "clipboard cell budget exceeded"));
+        }
+        let mut areas = range.areas.clone();
+        areas.sort_by_key(|a| (a.start.row, a.start.col));
+        let Some(first) = areas.first().copied() else { return Err(failure(1004, "empty range")) };
+        let stacked = areas.iter().all(|a| a.start.col == first.start.col && a.end.col == first.end.col);
+        if !stacked && !areas.iter().all(|a| a.start.row == first.start.row && a.end.row == first.end.row) {
+            return Err(failure(1004, "Range.Copy needs areas that share their rows or columns"));
+        }
+        let Some(Value::Object(reference)) = args.first() else { return Err(failure(13, "Range.Copy Destination must be a Range")) };
+        let Object::Range(destination_sheet, destination) = self.object(session, *reference)? else {
+            return Err(failure(13, "Range.Copy Destination must be a Range"));
+        };
+        if destination.areas.len() != 1 {
+            return Err(failure(1004, "Range.Copy Destination must be one area"));
+        }
+        let start = destination.first()?.start;
+        let height = if stacked { areas.iter().map(|a| a.height()).sum::<u32>() } else { first.height() };
+        let width = if stacked { first.width() } else { areas.iter().map(|a| a.width()).sum::<u32>() };
+        let end = start
+            .offset(i64::from(height) - 1, i64::from(width) - 1)
+            .ok_or_else(|| failure(1004, "Copy destination exceeds the worksheet"))?;
+        let target = RangeRef::new(start, end);
+        if sheet == destination_sheet && areas.iter().any(|a| a.intersects(&target)) {
+            return Err(failure(1004, "Copy destination overlaps its source"));
+        }
+        let event = self.prepare_change(session, destination_sheet, target.into())?;
+        let mut at = start;
+        for area in &areas {
+            session.execute("edit.copy", json!({"sheet":sheet,"range":area.a1()})).map_err(|e| failure(1004, e.to_string()))?;
+            session.execute("sheet.activate", json!({"sheet":destination_sheet})).map_err(|e| failure(1004, e.to_string()))?;
+            session.execute("selection.set", json!({"range":at.a1(),"active":at.a1()})).map_err(|e| failure(1004, e.to_string()))?;
+            session.execute("edit.paste", json!({})).map_err(|e| failure(1004, e.to_string()))?;
+            let (rows, cols) = if stacked { (i64::from(area.height()), 0) } else { (0, i64::from(area.width())) };
+            // The last step may leave the sheet; nothing is pasted there.
+            at = at.offset(rows, cols).unwrap_or(at);
+        }
+        self.queue_changes(event);
         Ok(Value::Empty)
     }
 

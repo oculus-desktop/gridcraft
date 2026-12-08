@@ -137,12 +137,13 @@ fn native_chart_id_reuse_does_not_retarget_parked_handles() -> R {
 #[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
 fn invalid_chart_options_and_protection_do_not_partially_write() -> R {
     let (mut s, mut b, mut ide) = setup(
-        "Sub Main()\nDim p As Chart\nSet p=Worksheets(1).ChartObjects(1).Chart\nOn Error Resume Next\np.ChartType=xl3DColumn\nRange(\"F1\").Value2=Err.Number\nErr.Clear\np.ChartStyle=999\nRange(\"F2\").Value2=Err.Number\nErr.Clear\nWorksheets(1).ChartObjects.Add 1,1,100,100\nRange(\"F3\").Value2=Err.Number\nEnd Sub\n",
+        "Sub Main()\nDim p As Chart\nSet p=Worksheets(1).ChartObjects(1).Chart\nOn Error Resume Next\np.ChartType=xl3DColumn\nRange(\"F1\").Value2=Err.Number\nErr.Clear\np.ChartStyle=999\nRange(\"F2\").Value2=Err.Number\nErr.Clear\nWorksheets(1).ChartObjects.Add 1,1,-100,100\nRange(\"F3\").Value2=Err.Number\nEnd Sub\n",
     )?;
     b.dispatch(&mut s, &mut ide, Action::Run)?;
     finish(&mut s, &mut b, &mut ide)?;
     let sh = s.doc()?.wb.sheet(0).ok_or("sheet")?;
     assert_eq!(sh.charts.first().ok_or("chart")?.kind, ChartKind::ColumnClustered);
+    assert_eq!(sh.charts.len(), 1);
     for row in 0..3 {
         assert_eq!(sh.value(CellRef::new(row, 5)), CellValue::Number(1004.0));
     }

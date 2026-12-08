@@ -136,7 +136,7 @@ pub fn series_from_range(sh: &Sheet, r: RangeRef, by_rows: bool) -> Vec<Series> 
     out
 }
 
-fn series_from_areas(sh: &Sheet, areas: &[RangeRef]) -> Result<(RangeRef, bool, Vec<Series>)> {
+pub(crate) fn series_from_areas(sh: &Sheet, areas: &[RangeRef]) -> Result<(RangeRef, bool, Vec<Series>)> {
     let Some(first) = areas.first().copied() else { return Err(EngineError::Other("Select data for the chart first.".into())) };
     let bounds = areas.iter().skip(1).fold(first, |r, area| r.union(area));
     if areas.len() == 1 {
@@ -245,7 +245,9 @@ pub fn recommend_charts(s: &Session, p: &Json) -> Result<Vec<(&'static str, &'st
 /// The chart `insert.chart` would insert for these params, without inserting it: the sheet it
 /// goes on and the chart (previews in the Recommended Charts dialog).
 pub fn build_chart(s: &Session, p: &Json) -> Result<(usize, Chart)> {
-    let areas = chart_areas(s, p)?;
+    // `empty` makes a chart with no series yet, to be filled by `chart.selectData`.
+    let empty = bool_param(p, "empty").unwrap_or(false);
+    let areas = if empty { vec![RangeRef::cell(cell_param_on(s, p, "at", target_sheet(s, p)?)?.unwrap_or_default())] } else { chart_areas(s, p)? };
     if areas.iter().fold(0_u64, |count, area| count.saturating_add(area.count())) > MAX_CHART_CELLS {
         return Err(bad("insert.chart", "range too large for a chart"));
     }
@@ -260,15 +262,17 @@ pub fn build_chart(s: &Session, p: &Json) -> Result<(usize, Chart)> {
     let d = s.doc()?;
     let sh = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
     let kind = chart_kind(&t, &sub);
-    let (bounds, by_rows, mut series) = series_from_areas(sh, &areas)?;
-    if series.is_empty() {
+    let (bounds, by_rows, mut series) = if empty { (areas[0], false, Vec::new()) } else { series_from_areas(sh, &areas)? };
+    if series.is_empty() && !empty {
         return Err(EngineError::Other("Select data for the chart first.".into()));
     }
     scatter_x_from_first(kind, &mut series);
     let id = d.wb.next_object_id();
     let at = cell_param_on(s, p, "at", sheet)?.unwrap_or_else(|| CellRef::new(bounds.start.row, bounds.end.col + 2));
     let title = str_param(p, "title").map(str::to_string).or_else(|| {
-        if series.len() == 1 {
+        if empty {
+            None
+        } else if series.len() == 1 {
             series[0].name.as_ref().map(|n| gridcraft_calc::evaluate(&d.wb, sheet, at, n).display())
         } else {
             Some("Chart Title".into())

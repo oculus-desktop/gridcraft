@@ -184,6 +184,49 @@ impl Bridge {
             child.key = f.key;
             return if c.arguments.is_empty() { self.feature(child) } else { self.window_dispatch(s, &child, c) };
         }
+        if matches!(m.as_str(), "freezepanes" | "splitrow" | "splitcolumn") {
+            let d = s.doc().map_err(|e| failure(91, e.to_string()))?;
+            if d.uid != doc {
+                return Err(failure(1004, "activate the workbook before changing its panes"));
+            }
+            let sheet = d.wb.active_sheet();
+            let frozen = d.wb.sheet(sheet).and_then(|sh| sh.freeze);
+            let active = d.selection.active;
+            if reads(c) {
+                arguments(c, &[])?;
+                let (rows, cols) = frozen.unwrap_or(self.split);
+                return Ok(match m.as_str() {
+                    "freezepanes" => Value::Boolean(frozen.is_some()),
+                    "splitrow" => Value::Long(i32::try_from(rows).unwrap_or(0)),
+                    _ => Value::Long(i32::try_from(cols).unwrap_or(0)),
+                });
+            }
+            let a = arguments(c, &["Value"])?;
+            let value = required(&a, 0)?;
+            if m != "freezepanes" {
+                let count = u32::try_from(numeric_index(value)?).map_err(|_| failure(1004, "split position"))?;
+                if m == "splitrow" {
+                    self.split.0 = count;
+                } else {
+                    self.split.1 = count;
+                }
+                return Ok(Value::Empty);
+            }
+            if super::address::boolean(value)? {
+                let (rows, cols) = if self.split == (0, 0) { (active.row, active.col) } else { self.split };
+                if (rows, cols) == (0, 0) {
+                    return Err(failure(1004, "select the cell below and right of the panes to freeze"));
+                }
+                let cell = gridcraft_engine::core::CellRef::new(rows, cols);
+                if !cell.is_valid() {
+                    return Err(failure(1004, "split position"));
+                }
+                s.execute("view.freezePanes", json!({"sheet":sheet,"cell":cell.a1()})).map_err(|e| failure(1004, e.to_string()))?;
+            } else if frozen.is_some() {
+                s.execute("view.unfreezePanes", json!({"sheet":sheet})).map_err(|e| failure(1004, e.to_string()))?;
+            }
+            return Ok(Value::Empty);
+        }
         if !reads(c) {
             return Err(failure(438, "unsupported window property assignment"));
         }
@@ -243,7 +286,9 @@ pub(crate) fn descriptors() -> Vec<super::MemberDescriptor> {
         ("Window", "Selection", "Property Get Selection() As Object", I),
         ("Window", "RangeSelection", "Property Get RangeSelection() As Range", I),
         ("Window", "Zoom", "Property Zoom As Variant", O),
-        ("Window", "FreezePanes", "Property FreezePanes As Boolean", O),
+        ("Window", "FreezePanes", "Property FreezePanes As Boolean", I),
+        ("Window", "SplitRow", "Property SplitRow As Long", I),
+        ("Window", "SplitColumn", "Property SplitColumn As Long", I),
         ("Window", "Split", "Property Split As Boolean", O),
         ("Window", "Panes", "Property Get Panes() As Panes", O),
         ("Window", "ScrollRow", "Property ScrollRow As Long", O),

@@ -238,14 +238,20 @@ pub(super) fn select_data(s: &mut Session, p: &Json) -> Result<Json> {
                 Some(n) => d.wb.sheet_index(&n).ok_or_else(|| bad("chart.selectData", "no such sheet"))?,
                 None => d.wb.active_sheet(),
             };
-            let r = RangeRef::parse(body).ok_or_else(|| bad("chart.selectData", "not a range"))?;
-            if r.count() > 1_000_000 {
+            let areas = body.split(',').map(RangeRef::parse).collect::<Option<Vec<_>>>().ok_or_else(|| bad("chart.selectData", "not a range"))?;
+            if areas.len() > 256 || areas.iter().fold(0_u64, |n, r| n.saturating_add(r.count())) > 1_000_000 {
                 return Err(bad("chart.selectData", "range too large for a chart"));
             }
             let src = d.wb.sheet(src_si).ok_or(EngineError::NoDocument)?;
-            let by_rows = bool_param(p, "byRows").unwrap_or(r.width() > r.height() + 1);
-            let series = crate::cmd::insert::series_from_range(src, r, by_rows);
-            Some((series, format!("{}!{}", gridcraft_formula::quote_sheet(&src.name), r.a1()), by_rows))
+            if let [r] = areas[..] {
+                let by_rows = bool_param(p, "byRows").unwrap_or(r.width() > r.height() + 1);
+                let series = crate::cmd::insert::series_from_range(src, r, by_rows);
+                Some((series, Some(format!("{}!{}", gridcraft_formula::quote_sheet(&src.name), r.a1())), by_rows))
+            } else {
+                // A labels column and series columns apart from it, as `insert.chart` takes them.
+                let (_, by_rows, series) = crate::cmd::insert::series_from_areas(src, &areas)?;
+                Some((series, None, by_rows))
+            }
         }
         None => None,
     };
@@ -375,7 +381,7 @@ pub(super) fn select_data(s: &mut Session, p: &Json) -> Result<Json> {
                     return Err(bad("chart.selectData", "series budget"));
                 }
                 c.series = series;
-                c.source = Some(source);
+                c.source = source;
                 c.by_rows = by_rows;
             }
         }

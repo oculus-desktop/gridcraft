@@ -170,6 +170,9 @@ pub struct Bridge {
     operations: host_ops::Operations,
     message_services: bool,
     save_services: bool,
+    user_name: String,
+    /// `ActiveWindow.SplitRow` and `SplitColumn`, used by `FreezePanes`.
+    split: (u32, u32),
     dictionaries: Vec<dictionary::Dictionary>,
     lifecycle_handlers: std::sync::atomic::AtomicBool,
     find: search::FindState,
@@ -207,6 +210,8 @@ impl Bridge {
             operations: Default::default(),
             message_services: false,
             save_services: false,
+            user_name: String::new(),
+            split: (0, 0),
             dictionaries: Vec::new(),
             lifecycle_handlers: std::sync::atomic::AtomicBool::new(false),
             find: search::FindState::default(),
@@ -435,6 +440,7 @@ impl Bridge {
             self.match_work = 0;
             if self.pending_events.is_empty() {
                 self.quiet_settings = [None, None, None];
+                self.split = (0, 0);
                 self.event_work = 0;
             }
         }

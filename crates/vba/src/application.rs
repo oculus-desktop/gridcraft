@@ -20,6 +20,10 @@ impl Bridge {
                     _ => std::env::consts::OS,
                 })
             })()),
+            "username" if matches!(call.kind, InvokeKind::Get | InvokeKind::Call) => Some((|| {
+                arguments(call, &[])?;
+                values::vba_text(&self.user_name)
+            })()),
             "screenupdating" | "displayalerts" | "statusbar" => Some((|| {
                 let slot = match member.as_str() {
                     "screenupdating" => 0,

@@ -131,7 +131,47 @@ impl Bridge {
                 }
                 Ok(Value::Empty)
             }
-            "add" => Err(failure(1004, "blank-chart creation has no native command; create a data-backed chart through insert.chart")),
+            "add" => {
+                let args = arguments(call, &["Left", "Top", "Width", "Height"])?;
+                let mut points = [0.0f64; 4];
+                for (index, slot) in points.iter_mut().enumerate() {
+                    *slot = match vba_runtime::bind(vba_values::ScalarKind::Double, required(&args, index)?).map_err(values::runtime_error)? {
+                        Value::Double(v) if v.is_finite() && (0.0..=100_000.0).contains(&v) => v,
+                        _ => return Err(failure(1004, "chart position or size out of range")),
+                    };
+                }
+                let [left, top, width, height] = points;
+                if sh.is_protected() || sh.charts.len() >= super::MAX_OBJECTS {
+                    return Err(failure(1004, "worksheet protected or chart budget exceeded"));
+                }
+                // The cell under the top left corner, and how far into it the chart starts.
+                let (mut col, mut dx) = (0u32, left);
+                while col < gridcraft_engine::core::MAX_COLS - 1 && dx >= f64::from(sh.col_width(col)) {
+                    dx -= f64::from(sh.col_width(col));
+                    col += 1;
+                }
+                let (mut row, mut dy) = (0u32, top);
+                while row < gridcraft_engine::core::MAX_ROWS - 1 && dy >= f64::from(sh.row_height(row)) {
+                    dy -= f64::from(sh.row_height(row));
+                    row += 1;
+                }
+                let at = gridcraft_engine::core::CellRef::new(row, col).a1();
+                self.objects.reserve(1)?;
+                let made = session
+                    .execute("insert.chart", json!({"sheet":sheet,"empty":true,"at":at,"width":width,"height":height}))
+                    .map_err(|e| failure(1004, e.to_string()))?;
+                let id = made["chart"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| failure(1004, "chart was not created"))?;
+                self.chart_command(session, sheet, id, "chart.set", json!({"dx":dx,"dy":dy}))?;
+                let identity = session
+                    .doc()
+                    .map_err(|e| failure(91, e.to_string()))?
+                    .wb
+                    .sheet(sheet)
+                    .and_then(|sh| sh.charts.iter().find(|c| c.id == id))
+                    .map(|c| c.identity.clone())
+                    .ok_or_else(|| failure(91, "created chart missing"))?;
+                self.feature(node("ChartObject", sheet, id, &identity))
+            }
             _ => Err(failure(438, "unsupported ChartObjects member")),
         }
     }
@@ -322,8 +362,8 @@ impl Bridge {
         let Object::Range(source_sheet, range) = self.object(session, *reference)? else {
             return Err(failure(13, "Source must be a Range in this workbook"));
         };
-        let rect = range.rectangle()?;
-        if rect.count() > super::MAX_CELLS as u64 {
+        range.validate()?;
+        if range.count()? > super::MAX_CELLS as u64 {
             return Err(failure(7, "chart source cell budget"));
         }
         let name = &session
@@ -333,7 +373,8 @@ impl Bridge {
             .sheet(source_sheet)
             .ok_or_else(|| failure(91, "source worksheet deleted"))?
             .name;
-        let mut params = json!({"range":format!("{}!{}", gridcraft_engine::formula::quote_sheet(name),rect.a1())});
+        let areas = range.areas.iter().map(|a| a.a1()).collect::<Vec<_>>().join(",");
+        let mut params = json!({"range":format!("{}!{}", gridcraft_engine::formula::quote_sheet(name),areas)});
         if !absent(&args[1]) {
             params["byRows"] = json!(plot_by(&args[1])?);
         }

@@ -1092,7 +1092,11 @@ impl Bridge {
                     ErrorStyle::Warning => 2,
                     ErrorStyle::Information => 3,
                 })),
-                "formula1" => values::vba_text(&validation.f1),
+                "formula1" => values::vba_text(&match validation.kind {
+                    // A typed list is stored as a quoted formula; VBA reads the bare list.
+                    ValidationKind::List => validation.f1.strip_prefix('"').and_then(|f| f.strip_suffix('"')).map_or_else(|| validation.f1.clone(), |f| f.replace("\"\"", "\"")),
+                    _ => validation.f1.clone(),
+                }),
                 "formula2" => values::vba_text(validation.f2.as_deref().unwrap_or("")),
                 "ignoreblank" => Ok(Value::Boolean(validation.allow_blank)),
                 "incelldropdown" => Ok(Value::Boolean(validation.in_cell_dropdown)),

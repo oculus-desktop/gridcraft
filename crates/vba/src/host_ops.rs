@@ -181,6 +181,10 @@ impl Bridge {
     pub fn set_save_services(&mut self, available: bool) {
         self.save_services = available;
     }
+    /// What `Application.UserName` and `Environ("USERNAME")` answer.
+    pub fn set_user_name(&mut self, name: &str) {
+        self.user_name = name.chars().take(255).collect();
+    }
     pub(crate) fn add_message(&mut self, request: super::MessageRequest) -> HostResult<u64> {
         let doc = self.doc;
         self.add_operation(doc, VecDeque::from([Action::Message { request, delivered: false, response: None }]))

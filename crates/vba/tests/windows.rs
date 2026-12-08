@@ -140,7 +140,7 @@ On Error Resume Next
 w.Zoom=150
 If Err.Number <> 438 Then Err.Raise 5
 Err.Clear
-w.FreezePanes=True
+w.Split=True
 If Err.Number <> 438 Then Err.Raise 5
 Err.Clear
 w.DisplayGridlines=False
