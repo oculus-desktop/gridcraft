@@ -19,6 +19,7 @@ vba-ir = { git = "https://github.com/matt123p/tiny-vba.git", tag = "v0.0.3" }
 gridcraft-engine = { workspace = true }
 gridcraft-chart = { workspace = true }
 gridcraft-model = { workspace = true }
+chrono = { workspace = true }
 vba-foreign = { git = "https://github.com/matt123p/tiny-vba.git", tag = "v0.0.3" }
 vba-ide = { git = "https://github.com/matt123p/tiny-vba.git", tag = "v0.0.3" }
 vba-project = { git = "https://github.com/matt123p/tiny-vba.git", tag = "v0.0.3" }

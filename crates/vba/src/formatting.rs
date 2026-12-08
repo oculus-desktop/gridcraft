@@ -15,6 +15,18 @@ impl Bridge {
         session.set_range_style(sheet, range.rectangle()?, change).map_err(|e| failure(1004, e.to_string()))?;
         Ok(Value::Empty)
     }
+    /// `Range.Text`: what one cell shows. Several cells give Null, as when they differ in Excel.
+    pub(crate) fn shown_text(&self, session: &Session, sheet: usize, range: &ranges::Range, call: &HostCall) -> HostResult<Value> {
+        arguments(call, &[])?;
+        let rect = range.rectangle()?;
+        if !rect.is_single() {
+            return Ok(Value::Null);
+        }
+        let doc = session.doc().map_err(|_| failure(91, "workbook closed"))?;
+        let sheet = doc.wb.sheet(sheet).ok_or_else(|| failure(91, "worksheet gone"))?;
+        let code = doc.wb.styles.get(sheet.style_id(rect.start)).num_fmt.as_str();
+        values::vba_text(&gridcraft_engine::display::format(&sheet.value(rect.start), code, &doc.wb).text)
+    }
     pub(crate) fn number_format(&self, session: &mut Session, sheet: usize, range: &ranges::Range, call: &HostCall) -> HostResult<Value> {
         if matches!(call.kind, InvokeKind::Get | InvokeKind::Call) {
             arguments(call, &[])?;

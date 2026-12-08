@@ -18,6 +18,8 @@ pub(crate) enum Object {
     Areas(usize, Range),
     DeletedRange(bool),
     Format(usize, Range, bool),
+    /// Not part of any workbook; see `dictionary.rs`.
+    Dictionary(usize),
 }
 
 impl Object {
@@ -42,6 +44,7 @@ impl Object {
             Self::Areas(_, _) => "Areas",
             Self::Format(_, _, true) => "Font",
             Self::Format(_, _, false) => "Interior",
+            Self::Dictionary(_) => "Dictionary",
         }
     }
 }
@@ -434,6 +437,7 @@ impl Bridge {
                 Object::Format(sheet, range, _) => Object::Range(sheet, range),
                 Object::DeletedRange(_) => return Err(failure(1004, "deleted Range")),
                 Object::Feature(_) => return Err(failure(438, "unsupported feature parent")),
+                Object::Dictionary(_) => return Err(failure(438, "a Dictionary has no parent")),
             });
         }
         if object == Object::Application && member == "calculation" {
@@ -683,6 +687,7 @@ impl Bridge {
                     self.intern(Object::Format(sheet, range, member == "font"))
                 }
                 "numberformat" => self.number_format(session, sheet, &range, &call),
+                "text" if read_kind(call.kind) => self.shown_text(session, sheet, &range, &call),
                 "end" if read_kind(call.kind) => self.end(session, sheet, &range, &call),
                 "find" | "findnext" | "findprevious" if read_kind(call.kind) => self.find(session, sheet, &range, &call),
                 "replace" if read_kind(call.kind) => self.replace_range(session, sheet, &range, &call),

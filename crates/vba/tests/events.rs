@@ -537,3 +537,23 @@ fn callback_default_assignment_appends_one_followup_event() -> R {
     assert_eq!(session.doc()?.wb.sheets[0].value(CellRef::new(1, 0)), Value::Empty);
     Ok(())
 }
+
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+fn a_document_module_without_the_handler_is_not_an_error() -> R {
+    let mut session = Session::new();
+    session.new_workbook();
+    {
+        let document = session.doc_mut()?;
+        std::sync::Arc::make_mut(&mut document.wb).sheet_mut(0).ok_or("sheet missing")?.code_name = Some("SheetCode".into());
+    }
+    let mut ide = Ide::new();
+    ide.add_document_module("Sheet1.cls", "SheetCode", "Attribute VB_Name = \"SheetCode\"\n")?;
+    let mut bridge = Bridge::new(&session)?;
+    bridge.consent(true);
+    bridge.configure(&mut ide)?;
+    bridge.notify_sheet_change(&session, 0, RangeRef::cell(CellRef::new(0, 0)))?;
+    bridge.tick(&mut session, &mut ide)?;
+    assert!(!bridge.has_pending_events());
+    Ok(())
+}

@@ -143,7 +143,8 @@ pub struct Functions {
     identity: u64,
     document: u64,
     objects: Arc<types::Objects>,
-    source: String,
+    /// What the workbook's own source storage must still hold for calls to run.
+    source: Option<String>,
     pub allowed: Arc<AtomicBool>,
 }
 impl std::fmt::Debug for Functions {
@@ -152,6 +153,14 @@ impl std::fmt::Debug for Functions {
     }
 }
 impl Functions {
+    /// For functions read from the file's own VBA project rather than from
+    /// GridCraft's workbook source storage, which such a file does not have.
+    /// Calls are refused if that storage changes afterwards.
+    #[must_use]
+    pub fn from_native(mut self, workbook: &Workbook) -> Self {
+        self.source = stash::get(workbook, PROJECT_KEY);
+        self
+    }
     pub fn compile(project: &Project, bridge: &Bridge, permitted: bool) -> Result<Self> {
         let modules = project.parsed()?;
         let mut programs = BTreeMap::new();
@@ -210,16 +219,21 @@ impl Functions {
             }
             let target = compiled_modules.get_mut(module_index).ok_or_else(|| diagnostic("module disappeared"))?;
             *target = wrapped;
-            let program = compile_modules(
-                &compiled_modules,
-                &CompileOptions {
-                    entry: wrapper,
-                    imports: bridge.imports(),
-                    references: super::types::references()?,
-                    capabilities: vba_vm::capabilities(),
-                    ..Default::default()
-                },
-            )?;
+            let options = CompileOptions {
+                entry: wrapper,
+                imports: bridge.imports(),
+                references: super::types::references()?,
+                capabilities: vba_vm::capabilities(),
+                ..Default::default()
+            };
+            // Macros beside a function may use names that only exist when a macro runs,
+            // such as a sheet's code name. A function must not be lost to them.
+            let program = compile_modules(&compiled_modules, &options).or_else(|error| {
+                for module in &mut compiled_modules {
+                    module.module.procedures.retain(|p| p.kind == ProcedureKind::Function);
+                }
+                compile_modules(&compiled_modules, &options).map_err(|_| error)
+            })?;
             compiled_bytes = compiled_bytes
                 .saturating_add(source.text().len())
                 .saturating_add(program.program().procedures.iter().map(|p| p.code.len().saturating_mul(128)).sum::<usize>());
@@ -237,7 +251,7 @@ impl Functions {
             identity: bridge.identity,
             document: bridge.doc,
             objects: bridge.objects.clone(),
-            source: serde_json::to_string(project).map_err(diagnostic)?,
+            source: Some(serde_json::to_string(project).map_err(diagnostic)?),
             allowed: Arc::new(AtomicBool::new(permitted)),
         })
     }
@@ -443,7 +457,7 @@ impl CustomFunctions for Functions {
         let program = self.programs.get(&name.to_ascii_uppercase())?;
         let reference_parameters = self.reference_parameters.get(&name.to_ascii_uppercase())?;
         let fail = || Some(gridcraft_engine::calc::CustomFunctionResult { value: CellValue::Error(CellError::Value), volatile: false });
-        if !self.allowed.load(Ordering::Acquire) || stash::get(workbook, PROJECT_KEY).as_deref() != Some(&self.source) {
+        if !self.allowed.load(Ordering::Acquire) || stash::get(workbook, PROJECT_KEY).as_deref() != self.source.as_deref() {
             return Some(gridcraft_engine::calc::CustomFunctionResult { value: CellValue::Error(CellError::Name), volatile: false });
         }
         if args.len() > 64 {

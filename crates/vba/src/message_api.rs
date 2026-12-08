@@ -13,6 +13,8 @@ pub enum MessageKind {
     /// `buttons` is VBA's style word: the low nibble picks the buttons, 0x70 the icon.
     Message { buttons: i32 },
     Input { default: String },
+    /// `ThisWorkbook.Save`: the embedding asks its user, saves if they agree, then answers.
+    Save,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +59,7 @@ pub(crate) fn response_value(kind: &MessageKind, response: MessageResponse) -> H
     match (kind, response) {
         (MessageKind::Message { .. }, MessageResponse::Button(n @ 1..=7)) => Ok(Value::Integer(n as i16)),
         (MessageKind::Input { .. }, MessageResponse::Text(t)) => values::vba_text(t.as_deref().unwrap_or_default()),
+        (MessageKind::Save, MessageResponse::Button(_)) => Ok(Value::Empty),
         _ => Err(failure(5, "message response does not match request")),
     }
 }
@@ -66,6 +69,18 @@ impl Bridge {
         let name = call.intrinsic.to_ascii_lowercase();
         if name == "doevents" {
             return Some(Reply::Complete(Completion { value: Value::Integer(0), writes: vec![] }));
+        }
+        if name == "createobject" {
+            let class = call.arguments.first().and_then(Option::as_ref).map(text).transpose();
+            return Some(
+                match self.check(session).and(class).and_then(|class| match class {
+                    Some(class) if class.eq_ignore_ascii_case("Scripting.Dictionary") => self.new_dictionary(),
+                    _ => Err(failure(429, "ActiveX component can't create object: only Scripting.Dictionary is available")),
+                }) {
+                    Ok(value) => Reply::Complete(Completion { value, writes: vec![] }),
+                    Err(e) => Reply::Error(e),
+                },
+            );
         }
         if !self.message_services || !matches!(name.as_str(), "msgbox" | "inputbox" | "inputbox$") {
             return None;

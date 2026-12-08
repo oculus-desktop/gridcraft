@@ -19,6 +19,7 @@ mod condition_details;
 mod conditional_api;
 mod custom_view_api;
 mod data_api;
+mod dictionary;
 mod drawing_api;
 mod features;
 mod format_api;
@@ -46,6 +47,7 @@ mod ranges;
 mod references;
 mod scenario_api;
 mod search;
+mod services;
 mod structure;
 mod table_api;
 mod types;
@@ -154,6 +156,8 @@ pub struct Bridge {
     group: BTreeMap<u64, GroupToken>,
     consent: bool,
     enable_events: bool,
+    /// `ScreenUpdating`, `DisplayAlerts` and `StatusBar` as the macro last set them.
+    quiet_settings: [Option<Value>; 3],
     pending_events: VecDeque<PendingEvent>,
     event_work: usize,
     binding_refresh_revisions: Vec<(u64, u64, std::sync::Weak<gridcraft_model::Workbook>)>,
@@ -165,6 +169,8 @@ pub struct Bridge {
     closed: bool,
     operations: host_ops::Operations,
     message_services: bool,
+    save_services: bool,
+    dictionaries: Vec<dictionary::Dictionary>,
     lifecycle_handlers: std::sync::atomic::AtomicBool,
     find: search::FindState,
     scan_work: usize,
@@ -188,6 +194,7 @@ impl Bridge {
             group: BTreeMap::new(),
             consent: false,
             enable_events: true,
+            quiet_settings: [None, None, None],
             pending_events: VecDeque::new(),
             event_work: 0,
             binding_refresh_revisions: Vec::new(),
@@ -199,6 +206,8 @@ impl Bridge {
             closed: false,
             operations: Default::default(),
             message_services: false,
+            save_services: false,
+            dictionaries: Vec::new(),
             lifecycle_handlers: std::sync::atomic::AtomicBool::new(false),
             find: search::FindState::default(),
             scan_work: 0,
@@ -279,7 +288,7 @@ impl Bridge {
         }
         let global =
             matches!(&object, Object::Feature(f) if matches!(f.kind, "Dialogs" | "Dialog" | "Watches") || f.kind == "Windows" && f.part == 1);
-        let object = if matches!(object, Object::Application | Object::Workbooks | Object::Document(..)) || global {
+        let object = if matches!(object, Object::Application | Object::Workbooks | Object::Document(..) | Object::Dictionary(_)) || global {
             object
         } else {
             Object::Document(self.context, Box::new(object))
@@ -307,6 +316,8 @@ impl Bridge {
         let comparison_context =
             vba_vm::IntrinsicContextConfig::new("invariant".into(), "Gregorian".into(), "UTF-16".into(), usize::BITS as u8).map_err(diagnostic)?;
         ide.configure_string_comparison_service(Arc::new(vba_runtime::BinaryStringComparisonService), comparison_context).map_err(diagnostic)?;
+        let services = Arc::new(services::Services);
+        ide.configure_runtime_services(vba_ide::RuntimeServices { clock: services.clone(), formatting: services.clone(), dates: services });
         if let Ok(mut names) = self.document_code_names.write() {
             names.clear();
             names.extend(ide.modules.iter().filter_map(|module| {
@@ -423,6 +434,7 @@ impl Bridge {
             self.scan_work = 0;
             self.match_work = 0;
             if self.pending_events.is_empty() {
+                self.quiet_settings = [None, None, None];
                 self.event_work = 0;
             }
         }
@@ -670,6 +682,13 @@ impl Bridge {
         }
         let result = ide.tick(&mut self.host(session));
         self.drain_host_results(session, ide)?;
+        // Excel gives every sheet a code module, mostly empty: no handler means nothing to run.
+        self.pending_events.retain(|(code_name, handler, _)| {
+            ide.modules.iter().any(|module| {
+                module.code_name.as_deref().is_some_and(|name| name.eq_ignore_ascii_case(code_name))
+                    && module.procedures.iter().any(|p| p.name.eq_ignore_ascii_case(handler))
+            })
+        });
         if result.is_ok()
             && deliver_events
             && matches!(ide.mode(), Mode::Completed | Mode::Design)
@@ -773,6 +792,12 @@ impl Host for WorkbookHost<'_> {
     fn identity(&self) -> u64 {
         self.bridge.identity
     }
+    fn document_object(&mut self, code_name: &str) -> Option<ObjectRef> {
+        match self.bridge.document_owner_object(self.session, code_name) {
+            Ok(vba_values::Value::Object(object)) => Some(object),
+            _ => None,
+        }
+    }
     fn object_revision(&mut self, target: ObjectRef) -> HostResult<Option<u64>> {
         self.bridge.check(self.session)?;
         self.bridge.sync_sheets(self.session)?;
@@ -813,6 +838,9 @@ impl Host for WorkbookHost<'_> {
             }
             self.bridge.sync_sheets(self.session)?;
             let object = self.bridge.objects.get(call.target)?;
+            if let Object::Dictionary(id) = object {
+                return self.bridge.dictionary(id, &call);
+            }
             let (doc, mut object) = match object {
                 Object::Document(doc, object) => (doc, *object),
                 object => (self.session.doc().map_err(|_| failure(91, "workbook closed"))?.uid, object),
@@ -1123,8 +1151,8 @@ pub fn member_descriptors() -> Vec<MemberDescriptor> {
         owner,
         name,
         signature,
-        availability: if owner == "Application" && name == "Run" { MemberAvailability::Implemented } else { MemberAvailability::OutOfScope },
-        implementation_symbol: if owner == "Application" && name == "Run" { "crates/vba/src/host_ops.rs::Bridge::defer_call" } else { "crates/vba/src/objects.rs::Bridge::invoke_object" },
+        availability: if owner == "Application" && matches!(name, "Run" | "ScreenUpdating") { MemberAvailability::Implemented } else { MemberAvailability::OutOfScope },
+        implementation_symbol: if owner == "Application" && name == "ScreenUpdating" { "crates/vba/src/application.rs::Bridge::application_state" } else if owner == "Application" && name == "Run" { "crates/vba/src/host_ops.rs::Bridge::defer_call" } else { "crates/vba/src/objects.rs::Bridge::invoke_object" },
     }))
     .chain(pivot_api::descriptors())
     .chain(pivot_fields_api::descriptors())

@@ -1,4 +1,6 @@
-//! Application members backed by real engine state. No compatibility-only settings.
+//! Application members backed by real engine state. The exceptions are the settings that only
+//! quieten Excel's own window (screen updating, alerts, status bar): there is nothing here for
+//! them to quieten, so they are remembered for the macro to read back.
 use super::objects::{arguments, numeric_index, required};
 use super::{Bridge, HostCall, HostResult, InvokeKind, Object, Session, Value, failure, values};
 use serde_json::json;
@@ -17,6 +19,25 @@ impl Bridge {
                     "version" => env!("CARGO_PKG_VERSION"),
                     _ => std::env::consts::OS,
                 })
+            })()),
+            "screenupdating" | "displayalerts" | "statusbar" => Some((|| {
+                let slot = match member.as_str() {
+                    "screenupdating" => 0,
+                    "displayalerts" => 1,
+                    _ => 2,
+                };
+                if matches!(call.kind, InvokeKind::Get | InvokeKind::Call) {
+                    arguments(call, &[])?;
+                    // Excel reads False for a status bar the macro has not taken over.
+                    return Ok(self.quiet_settings[slot].clone().unwrap_or(Value::Boolean(slot != 2)));
+                }
+                if call.kind != InvokeKind::Let {
+                    return Err(failure(13, "application setting requires Let"));
+                }
+                let args = arguments(call, &["Value"])?;
+                let value = required(&args, 0)?;
+                self.quiet_settings[slot] = Some(if slot == 2 { value.clone() } else { Value::Boolean(super::address::boolean(value)?) });
+                Ok(Value::Empty)
             })()),
             "calculatefull" | "calculatefullrebuild" if call.kind == InvokeKind::Call => Some((|| {
                 arguments(call, &[])?;

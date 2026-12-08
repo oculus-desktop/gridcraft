@@ -240,7 +240,7 @@ Err.Clear
 Range("D1").Font.Bold=True
 Range("A2")=Err.Number
 Err.Clear
-Application.ScreenUpdating=False
+Application.Cursor=1
 Range("A3")=Err.Number
 End Sub"#;
     let (mut s, mut b, mut ide) = setup(source)?;
@@ -257,8 +257,8 @@ End Sub"#;
     assert!(cell(&s, "B2")?.is_empty());
     assert!(cell(&s, "B3")?.is_empty());
     let catalog = gridcraft_vba::catalog();
-    assert!(catalog.iter().any(|m| m.name == "ScreenUpdating" && !m.supported));
-    assert_eq!(gridcraft_vba::compatibility(Some("Application"), "ScreenUpdating").status, gridcraft_vba::CompatibilityStatus::OutOfScope);
+    assert!(catalog.iter().any(|m| m.name == "CopyPicture" && !m.supported));
+    assert_eq!(gridcraft_vba::compatibility(Some("Range"), "CopyPicture").status, gridcraft_vba::CompatibilityStatus::OutOfScope);
     assert!(catalog.iter().any(|m| m.name == "Address" && m.signature.contains("RelativeTo")));
     Ok(())
 }

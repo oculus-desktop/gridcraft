@@ -177,6 +177,10 @@ impl Bridge {
     pub fn set_message_services(&mut self, available: bool) {
         self.message_services = available;
     }
+    /// For a host that writes files itself, after asking: macros then get no file access.
+    pub fn set_save_services(&mut self, available: bool) {
+        self.save_services = available;
+    }
     pub(crate) fn add_message(&mut self, request: super::MessageRequest) -> HostResult<u64> {
         let doc = self.doc;
         self.add_operation(doc, VecDeque::from([Action::Message { request, delivered: false, response: None }]))
@@ -247,6 +251,16 @@ impl Bridge {
         Ok(token)
     }
     pub(crate) fn defer_call(&mut self, session: &mut Session, object: &Object, call: &HostCall) -> HostResult<Option<u64>> {
+        if self.save_services
+            && *object == Object::Workbook
+            && call.kind == InvokeKind::Call
+            && call.member.eq_ignore_ascii_case("Save")
+            && session.doc().is_ok_and(|doc| doc.uid == self.doc)
+        {
+            arguments(call, &[])?;
+            let request = super::MessageRequest { token: 0, kind: super::MessageKind::Save, prompt: String::new(), title: None };
+            return self.add_message(request).map(Some);
+        }
         if let Some(request) = self.defer_interaction(session, object, call)? {
             let expected = request.kind.clone();
             let doc = request.doc;
