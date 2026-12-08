@@ -20,6 +20,8 @@ pub(crate) enum Object {
     Format(usize, Range, bool),
     /// Not part of any workbook; see `dictionary.rs`.
     Dictionary(usize),
+    /// Not part of any workbook; see `collection.rs`.
+    Collection(usize),
 }
 
 impl Object {
@@ -45,6 +47,7 @@ impl Object {
             Self::Format(_, _, true) => "Font",
             Self::Format(_, _, false) => "Interior",
             Self::Dictionary(_) => "Dictionary",
+            Self::Collection(_) => "Collection",
         }
     }
 }
@@ -437,7 +440,7 @@ impl Bridge {
                 Object::Format(sheet, range, _) => Object::Range(sheet, range),
                 Object::DeletedRange(_) => return Err(failure(1004, "deleted Range")),
                 Object::Feature(_) => return Err(failure(438, "unsupported feature parent")),
-                Object::Dictionary(_) => return Err(failure(438, "a Dictionary has no parent")),
+                Object::Dictionary(_) | Object::Collection(_) => return Err(failure(438, "this object has no parent")),
             });
         }
         if object == Object::Application && member == "calculation" {

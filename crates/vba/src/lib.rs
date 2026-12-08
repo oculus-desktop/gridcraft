@@ -19,6 +19,7 @@ mod condition_details;
 mod conditional_api;
 mod custom_view_api;
 mod data_api;
+mod collection;
 mod dictionary;
 mod drawing_api;
 mod features;
@@ -174,6 +175,9 @@ pub struct Bridge {
     /// `ActiveWindow.SplitRow` and `SplitColumn`, used by `FreezePanes`.
     split: (u32, u32),
     dictionaries: Vec<dictionary::Dictionary>,
+    collections: Vec<collection::Collection>,
+    /// The chart last selected or activated, until a range is selected.
+    active_chart: Option<features::Feature>,
     lifecycle_handlers: std::sync::atomic::AtomicBool,
     find: search::FindState,
     scan_work: usize,
@@ -213,6 +217,8 @@ impl Bridge {
             user_name: String::new(),
             split: (0, 0),
             dictionaries: Vec::new(),
+            collections: Vec::new(),
+            active_chart: None,
             lifecycle_handlers: std::sync::atomic::AtomicBool::new(false),
             find: search::FindState::default(),
             scan_work: 0,
@@ -293,7 +299,7 @@ impl Bridge {
         }
         let global =
             matches!(&object, Object::Feature(f) if matches!(f.kind, "Dialogs" | "Dialog" | "Watches") || f.kind == "Windows" && f.part == 1);
-        let object = if matches!(object, Object::Application | Object::Workbooks | Object::Document(..) | Object::Dictionary(_)) || global {
+        let object = if matches!(object, Object::Application | Object::Workbooks | Object::Document(..) | Object::Dictionary(_) | Object::Collection(_)) || global {
             object
         } else {
             Object::Document(self.context, Box::new(object))
@@ -399,12 +405,15 @@ impl Bridge {
             "Cells",
             "Rows",
             "Columns",
+            "ActiveChart",
+            "Intersect",
+            "Union",
         ] {
             imports.push(Import {
                 name: name.into(),
                 root: "Excel".into(),
                 member: Some(name.into()),
-                kind: if name == "Range" { InvokeKind::Call } else { InvokeKind::Get },
+                kind: if matches!(name, "Range" | "Intersect" | "Union") { InvokeKind::Call } else { InvokeKind::Get },
             });
         }
         imports
@@ -428,6 +437,9 @@ impl Bridge {
         ("Cells", "Range"),
         ("Rows", "Range"),
         ("Columns", "Range"),
+        ("ActiveChart", "Chart"),
+        ("Intersect", "Range"),
+        ("Union", "Range"),
     ];
     /// Consent applies only to this editor/document instance. It never changes provenance.
     pub fn consent(&mut self, allow: bool) {
@@ -847,6 +859,9 @@ impl Host for WorkbookHost<'_> {
             if let Object::Dictionary(id) = object {
                 return self.bridge.dictionary(id, &call);
             }
+            if let Object::Collection(id) = object {
+                return self.bridge.collection(id, &call);
+            }
             let (doc, mut object) = match object {
                 Object::Document(doc, object) => (doc, *object),
                 object => (self.session.doc().map_err(|_| failure(91, "workbook closed"))?.uid, object),
@@ -1019,6 +1034,7 @@ pub fn member_descriptors() -> Vec<MemberDescriptor> {
         ("Application", "Selection", "Property Get Selection() As Range"),
         ("Application", "Goto", "Sub Goto(Optional Reference As Variant, Optional Scroll As Variant)"),
         ("Application", "PreviousSelections", "Property Get PreviousSelections(Optional Index As Variant) As Variant"),
+        ("Application", "ActiveChart", "Property Get ActiveChart() As Chart"),
         ("Application", "Union", "Function Union(Arg1 As Range, Arg2 As Range, Optional Arg3 As Variant) As Range"),
         ("Application", "Intersect", "Function Intersect(Arg1 As Range, Arg2 As Range, Optional Arg3 As Variant) As Range"),
         ("Application", "Calculation", "Property Calculation As XlCalculation"),

@@ -191,6 +191,9 @@ impl Bridge {
         if let Some(result) = self.slicer_api(session, object, call) {
             return Some(result);
         }
+        if let Some(result) = self.add_chart_shape(session, object, call) {
+            return Some(result);
+        }
         if let Some(result) = self.drawing_api(session, object, call) {
             return Some(result);
         }

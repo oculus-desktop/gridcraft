@@ -141,39 +141,105 @@ impl Bridge {
                     };
                 }
                 let [left, top, width, height] = points;
-                if sh.is_protected() || sh.charts.len() >= super::MAX_OBJECTS {
-                    return Err(failure(1004, "worksheet protected or chart budget exceeded"));
-                }
-                // The cell under the top left corner, and how far into it the chart starts.
-                let (mut col, mut dx) = (0u32, left);
-                while col < gridcraft_engine::core::MAX_COLS - 1 && dx >= f64::from(sh.col_width(col)) {
-                    dx -= f64::from(sh.col_width(col));
-                    col += 1;
-                }
-                let (mut row, mut dy) = (0u32, top);
-                while row < gridcraft_engine::core::MAX_ROWS - 1 && dy >= f64::from(sh.row_height(row)) {
-                    dy -= f64::from(sh.row_height(row));
-                    row += 1;
-                }
-                let at = gridcraft_engine::core::CellRef::new(row, col).a1();
-                self.objects.reserve(1)?;
-                let made = session
-                    .execute("insert.chart", json!({"sheet":sheet,"empty":true,"at":at,"width":width,"height":height}))
-                    .map_err(|e| failure(1004, e.to_string()))?;
-                let id = made["chart"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| failure(1004, "chart was not created"))?;
-                self.chart_command(session, sheet, id, "chart.set", json!({"dx":dx,"dy":dy}))?;
-                let identity = session
-                    .doc()
-                    .map_err(|e| failure(91, e.to_string()))?
-                    .wb
-                    .sheet(sheet)
-                    .and_then(|sh| sh.charts.iter().find(|c| c.id == id))
-                    .map(|c| c.identity.clone())
-                    .ok_or_else(|| failure(91, "created chart missing"))?;
+                let (id, identity) = self.empty_chart(session, sheet, left, top, width, height)?;
                 self.feature(node("ChartObject", sheet, id, &identity))
             }
             _ => Err(failure(438, "unsupported ChartObjects member")),
         }
+    }
+    /// A chart with no data, its top left corner `left`, `top` points into the sheet.
+    fn empty_chart(
+        &mut self,
+        session: &mut Session,
+        sheet: usize,
+        left: f64,
+        top: f64,
+        width: f64,
+        height: f64,
+    ) -> HostResult<(u32, SheetIdentity)> {
+        let sh = session.doc().map_err(|e| failure(91, e.to_string()))?.wb.sheet(sheet).ok_or_else(|| failure(91, "worksheet deleted"))?;
+        if sh.is_protected() || sh.charts.len() >= super::MAX_OBJECTS {
+            return Err(failure(1004, "worksheet protected or chart budget exceeded"));
+        }
+        // The cell under the top left corner, and how far into it the chart starts.
+        let (mut col, mut dx) = (0u32, left);
+        while col < gridcraft_engine::core::MAX_COLS - 1 && dx >= f64::from(sh.col_width(col)) {
+            dx -= f64::from(sh.col_width(col));
+            col += 1;
+        }
+        let (mut row, mut dy) = (0u32, top);
+        while row < gridcraft_engine::core::MAX_ROWS - 1 && dy >= f64::from(sh.row_height(row)) {
+            dy -= f64::from(sh.row_height(row));
+            row += 1;
+        }
+        let at = gridcraft_engine::core::CellRef::new(row, col).a1();
+        self.objects.reserve(1)?;
+        let made = session
+            .execute("insert.chart", json!({"sheet":sheet,"empty":true,"at":at,"width":width,"height":height}))
+            .map_err(|e| failure(1004, e.to_string()))?;
+        let id = made["chart"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| failure(1004, "chart was not created"))?;
+        self.chart_command(session, sheet, id, "chart.set", json!({"dx":dx,"dy":dy}))?;
+        let identity = session
+            .doc()
+            .map_err(|e| failure(91, e.to_string()))?
+            .wb
+            .sheet(sheet)
+            .and_then(|sh| sh.charts.iter().find(|c| c.id == id))
+            .map(|c| c.identity.clone())
+            .ok_or_else(|| failure(91, "created chart missing"))?;
+        Ok((id, identity))
+    }
+    /// `Shapes.AddChart2` and `AddChart`, as the macro recorder writes them. The result
+    /// stands for the new shape: it has `.Chart` and `.Select`. The style number of
+    /// `AddChart2` picks an Office look that has no equivalent here and is not applied.
+    pub(crate) fn add_chart_shape(&mut self, session: &mut Session, object: &Object, call: &HostCall) -> Option<HostResult<Value>> {
+        let Object::Feature(f) = object else {
+            return None;
+        };
+        let styled = call.member.eq_ignore_ascii_case("AddChart2");
+        if f.kind != "Shapes" || !(styled || call.member.eq_ignore_ascii_case("AddChart")) || !reads(call) {
+            return None;
+        }
+        let sheet = f.sheet?;
+        Some((|| {
+            let names: &[&str] = if styled {
+                &["Style", "XlChartType", "Left", "Top", "Width", "Height", "NewLayout"]
+            } else {
+                &["XlChartType", "Left", "Top", "Width", "Height"]
+            };
+            let args = arguments(call, names)?;
+            let first = usize::from(styled);
+            let given = |i: usize| args.get(first + i).filter(|v| !matches!(v, Value::Missing));
+            let kind = match given(0).map(numeric_index).transpose()? {
+                Some(requested) => Some(
+                    CHART_TYPES
+                        .iter()
+                        .find(|(kind, _, _)| type_number(*kind) == requested)
+                        .ok_or_else(|| failure(1004, "ChartType is outside the native chart profile"))?,
+                ),
+                None => None,
+            };
+            let point = |i: usize, default: f64, low: f64| -> HostResult<f64> {
+                let n = given(i).map(super::format_api::number).transpose()?.unwrap_or(default);
+                if !(low..=100_000.0).contains(&n) {
+                    return Err(failure(1004, "chart position or size out of range"));
+                }
+                Ok(n)
+            };
+            let (left, top) = (point(1, 200.0, 0.0)?, point(2, 15.0, 0.0)?);
+            let (width, height) = (point(3, 360.0, 20.0)?, point(4, 216.0, 20.0)?);
+            // Excel plots the selected block of data, when there is one.
+            let doc = session.doc().map_err(|e| failure(91, e.to_string()))?;
+            let selected = (doc.sheet_index() == sheet).then(|| doc.selection.current()).filter(|r| r.count() > 1);
+            let (id, identity) = self.empty_chart(session, sheet, left, top, width, height)?;
+            if let Some(range) = selected {
+                self.chart_command(session, sheet, id, "chart.selectData", json!({"range":range.a1()}))?;
+            }
+            if let Some((_, ty, sub)) = kind {
+                self.chart_command(session, sheet, id, "chart.set", json!({"type":ty,"subtype":sub}))?;
+            }
+            self.feature(node("ChartObject", sheet, id, &identity))
+        })())
     }
     fn chart_read(&mut self, session: &mut Session, f: &Feature, chart: &ChartView, member: &str, call: &HostCall) -> HostResult<Value> {
         let sheet = f.sheet.ok_or_else(|| failure(91, "chart worksheet deleted"))?;
@@ -182,6 +248,10 @@ impl Bridge {
             return self.chart_source(session, sheet, chart, call);
         }
         arguments(call, &[])?;
+        if matches!(member, "select" | "activate") && matches!(kind, "ChartObject" | "Chart") {
+            self.active_chart = Some(node("Chart", sheet, chart.id, &chart.identity));
+            return Ok(Value::Empty);
+        }
         if member == "application" {
             return self.intern(Object::Application);
         }

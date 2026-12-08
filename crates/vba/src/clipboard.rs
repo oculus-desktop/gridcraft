@@ -76,6 +76,7 @@ impl Bridge {
         if session.doc().map_err(|e| failure(91, e.to_string()))?.sheet_index() != sheet {
             return Err(failure(1004, "Range.Select requires its worksheet to be active"));
         }
+        self.active_chart = None;
         let first = range.first()?;
         let address = range.areas.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",");
         session.execute("selection.set", json!({"range":address,"active":first.start.a1()})).map_err(|e| failure(1004, e.to_string()))?;

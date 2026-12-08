@@ -12,6 +12,13 @@ impl Bridge {
         }
         let member = call.member.to_ascii_lowercase();
         match member.as_str() {
+            "activechart" if matches!(call.kind, InvokeKind::Get | InvokeKind::Call) => Some((|| {
+                arguments(call, &[])?;
+                match self.active_chart.clone() {
+                    Some(chart) => self.feature(chart),
+                    None => Ok(Value::Nothing),
+                }
+            })()),
             "name" | "version" | "operatingsystem" if matches!(call.kind, InvokeKind::Get | InvokeKind::Call) => Some((|| {
                 arguments(call, &[])?;
                 values::vba_text(match member.as_str() {

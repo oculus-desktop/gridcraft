@@ -103,3 +103,86 @@ End Sub"#)?;
     }
     Ok(())
 }
+
+fn text(s: &Session, at: &str) -> R<String> {
+    Ok(match value(s, "Report", at)? {
+        CellValue::Text(text) => text.to_string(),
+        other => format!("{other:?}"),
+    })
+}
+
+#[test]
+fn collections_hold_items_by_position_and_key() -> R {
+    let s = run(r#"Private seen As New Collection
+Sub Main()
+Dim c As Collection, v As Variant, s As String, i As Long
+Set c = New Collection
+c.Add "b", "second"
+c.Add "a", Before:=1
+c.Add "c", After:=2
+For Each v In c
+s = s & v
+Next
+c.Remove 1
+For i = 1 To 3
+Dim kept As New Collection
+kept.Add i
+seen.Add i
+Next
+Fill kept
+Sheets("Report").Range("A1").Value = s & c(1) & c("SECOND") & c.Item(2) & c.Count & "/" & kept.Count & seen.Count & TypeName(c) & (TypeOf c Is Collection)
+End Sub
+Private Sub Fill(target As Collection)
+target.Add 9
+seen.Add 9
+End Sub"#)?;
+    assert_eq!(text(&s, "A1")?, "abcbbc2/44CollectionTrue");
+    Ok(())
+}
+
+#[test]
+fn bare_intersect_union_bracket_ranges_and_palette_colours() -> R {
+    let s = run(r#"Sub Main()
+[A2].Interior.ColorIndex = 6
+[A3].Font.ColorIndex = 3
+Dim s As String
+s = [A2].Interior.ColorIndex & "," & [A3].Font.ColorIndex & "," & [B2].Interior.ColorIndex & "," & [A2].Interior.Color
+s = s & "," & Intersect(Range("A1:B3"), Range("B2:C4")).Address & "," & Union(Range("A1"), Range("C1")).Count
+If TypeOf Selection Is Range Then s = s & ",range"
+Sheets("Report").Range("A1").Value = s
+End Sub"#)?;
+    assert_eq!(text(&s, "A1")?, "6,3,-4142,65535,$B$2:$B$3,2,range");
+    Ok(())
+}
+
+#[test]
+fn a_recorded_chart_is_selected_and_then_filled() -> R {
+    let s = run(r#"Sub Main()
+ActiveSheet.Shapes.AddChart2(201, xlColumnClustered).Select
+ActiveChart.SetSourceData Source:=Range("A1:A4,C1:C4")
+Range("A1:C4").Select
+ActiveSheet.Shapes.AddChart2(251, xlPie).Select
+If ActiveChart.ChartType <> xlPie Then Err.Raise 5
+Range("A1").Select
+If Not ActiveChart Is Nothing Then Err.Raise 5
+End Sub"#)?;
+    let charts = &sheet(&s, "Sheet1")?.charts;
+    assert_eq!(charts.len(), 2);
+    assert!(charts.iter().all(|chart| !chart.series.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn end_stops_the_macro_where_it_is() -> R {
+    let s = run(r#"Sub Main()
+Sheets("Report").Range("A1").Value = "kept"
+Halt
+Sheets("Report").Range("A2").Value = "never"
+End Sub
+Private Sub Halt()
+End
+End Sub"#)?;
+    assert_eq!(text(&s, "A1")?, "kept");
+    assert!(value(&s, "Report", "A2")?.is_empty());
+    Ok(())
+}

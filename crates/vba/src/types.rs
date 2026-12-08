@@ -479,6 +479,7 @@ impl Objects {
         Ok(match object {
             Object::Application => "Application",
             Object::Dictionary(_) => "Dictionary",
+            Object::Collection(_) => "Collection",
             Object::Feature(ref f) => match f.kind {
                 "WindowSheets" => "Sheets",
                 "ConditionFont" | "ShapeFont" => "Font",

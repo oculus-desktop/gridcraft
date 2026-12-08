@@ -92,6 +92,7 @@ impl Bridge {
             return Some(
                 match self.check(session).and(class).and_then(|class| match class {
                     Some(class) if class.eq_ignore_ascii_case("Scripting.Dictionary") => self.new_dictionary(),
+                    Some(class) if class.eq_ignore_ascii_case("VBA.Collection") => self.new_collection(),
                     _ => Err(failure(429, "ActiveX component can't create object: only Scripting.Dictionary is available")),
                 }) {
                     Ok(value) => Reply::Complete(Completion { value, writes: vec![] }),

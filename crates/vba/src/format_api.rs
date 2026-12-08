@@ -26,6 +26,30 @@ pub(crate) fn ole(color: Color, session: &Session) -> HostResult<Value> {
     let [r, g, b] = color.resolve(&doc.wb.theme).unwrap_or([0, 0, 0]);
     Ok(Value::Long(i32::from(r) | (i32::from(g) << 8) | (i32::from(b) << 16)))
 }
+/// Excel's default 56-colour palette, `ColorIndex` 1 to 56, as `0xRRGGBB`.
+const PALETTE: [u32; 56] = [
+    0x000000, 0xffffff, 0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff, 0x00ffff, 0x800000, 0x008000, 0x000080, 0x808000,
+    0x800080, 0x008080, 0xc0c0c0, 0x808080, 0x9999ff, 0x993366, 0xffffcc, 0xccffff, 0x660066, 0xff8080, 0x0066cc, 0xccccff,
+    0x000080, 0xff00ff, 0xffff00, 0x00ffff, 0x800080, 0x800000, 0x008080, 0x0000ff, 0x00ccff, 0xccffff, 0xccffcc, 0xffff99,
+    0x99ccff, 0xff99cc, 0xcc99ff, 0xffcc99, 0x3366ff, 0x33cccc, 0x99cc00, 0xffcc00, 0xff9900, 0xff6600, 0x666699, 0x969696,
+    0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333,
+];
+/// The colour of a palette index.
+fn palette_color(index: i32) -> Option<Color> {
+    let rgb = usize::try_from(index).ok().and_then(|i| i.checked_sub(1)).and_then(|i| PALETTE.get(i))?.to_be_bytes();
+    Some(Color::rgb(rgb[1], rgb[2], rgb[3]))
+}
+/// The nearest palette entry, as Excel reports for any colour; the first of equals.
+fn palette_index(color: Color, session: &Session) -> HostResult<i32> {
+    let doc = session.doc().map_err(|e| failure(91, e.to_string()))?;
+    let [r, g, b] = color.resolve(&doc.wb.theme).unwrap_or([0, 0, 0]);
+    let distance = |entry: &u32| {
+        let [_, er, eg, eb] = entry.to_be_bytes();
+        [(r, er), (g, eg), (b, eb)].iter().map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2)).sum::<u32>()
+    };
+    let nearest = PALETTE.iter().enumerate().min_by_key(|(_, entry)| distance(entry)).map_or(0, |(i, _)| i);
+    Ok(nearest as i32 + 1)
+}
 pub(crate) fn theme_index(n: i32) -> HostResult<u8> {
     match n {
         1 => Ok(1),
@@ -171,7 +195,7 @@ impl Bridge {
                         if color(s) == Color::Auto {
                             Value::Long(if font { -4105 } else { -4142 })
                         } else {
-                            return Err(failure(1004, "indexed palettes are not represented by GridCraft"));
+                            Value::Long(palette_index(color(s), session)?)
                         }
                     }
                     _ => return Err(failure(438, "unsupported format member")),
@@ -203,10 +227,17 @@ impl Bridge {
                 "patterncolor" if !font => json!({"fill":{"bg":rgb(value)?}}),
                 "colorindex" | "patterncolorindex" => {
                     let n = numeric_index(value)?;
-                    if !matches!(n, -4142 | -4105) {
-                        return Err(failure(1004, "indexed color palettes are unavailable"));
-                    }
-                    if font {
+                    if let Some(rgb) = palette_color(n) {
+                        if font {
+                            json!({"font":{"color":rgb}})
+                        } else if member == "patterncolorindex" {
+                            json!({"fill":{"bg":rgb}})
+                        } else {
+                            json!({"fill":{"fg":rgb,"pattern":PatternType::Solid}})
+                        }
+                    } else if !matches!(n, -4142 | -4105) {
+                        return Err(failure(1004, "ColorIndex must be 1..56, xlNone or xlAutomatic"));
+                    } else if font {
                         json!({"font":{"color":Color::Auto}})
                     } else if member == "patterncolorindex" {
                         json!({"fill":{"bg":Color::Auto}})
