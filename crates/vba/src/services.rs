@@ -7,8 +7,7 @@ use vba_values::{Intrinsic, ScalarKind, Value, VbaString};
 
 pub(crate) struct Services;
 
-const MONTHS: [&str; 12] =
-    ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 fn invalid() -> Error {
@@ -144,7 +143,7 @@ impl IntrinsicFormattingService for Services {
                 let flag = |i: usize, default: bool| -> Result<bool> {
                     Ok(match argument(i) {
                         Some(v) => match number(v)? {
-                            n if n == -2.0 => default,
+                            -2.0 => default,
                             n => n != 0.0,
                         },
                         None => default,

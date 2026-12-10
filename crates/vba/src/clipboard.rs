@@ -171,9 +171,7 @@ impl Bridge {
         let start = destination.first()?.start;
         let height = if stacked { areas.iter().map(|a| a.height()).sum::<u32>() } else { first.height() };
         let width = if stacked { first.width() } else { areas.iter().map(|a| a.width()).sum::<u32>() };
-        let end = start
-            .offset(i64::from(height) - 1, i64::from(width) - 1)
-            .ok_or_else(|| failure(1004, "Copy destination exceeds the worksheet"))?;
+        let end = start.offset(i64::from(height) - 1, i64::from(width) - 1).ok_or_else(|| failure(1004, "Copy destination exceeds the worksheet"))?;
         let target = RangeRef::new(start, end);
         if sheet == destination_sheet && areas.iter().any(|a| a.intersects(&target)) {
             return Err(failure(1004, "Copy destination overlaps its source"));

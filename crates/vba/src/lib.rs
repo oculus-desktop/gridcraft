@@ -8,18 +8,18 @@ mod application;
 mod host_ops;
 mod interaction_api;
 mod message_api;
-pub use message_api::{MessageKind, MessageRequest, MessageResponse};
 pub use host_ops::{LifecyclePrompt, PromptRequest, PromptResponse, PromptServices};
 pub use interaction_api::{CELL_CONTROL_CONSTANTS, InteractionKind, InteractionRequest, InteractionResponse, InteractionServices};
+pub use message_api::{MessageKind, MessageRequest, MessageResponse};
 pub use print_api::{PrintOperation, PrintRequest, PrintResponse, PrintServices};
 mod chart_api;
 mod chart_parts_api;
 mod clipboard;
+mod collection;
 mod condition_details;
 mod conditional_api;
 mod custom_view_api;
 mod data_api;
-mod collection;
 mod dictionary;
 mod drawing_api;
 mod features;
@@ -299,11 +299,14 @@ impl Bridge {
         }
         let global =
             matches!(&object, Object::Feature(f) if matches!(f.kind, "Dialogs" | "Dialog" | "Watches") || f.kind == "Windows" && f.part == 1);
-        let object = if matches!(object, Object::Application | Object::Workbooks | Object::Document(..) | Object::Dictionary(_) | Object::Collection(_)) || global {
-            object
-        } else {
-            Object::Document(self.context, Box::new(object))
-        };
+        let object =
+            if matches!(object, Object::Application | Object::Workbooks | Object::Document(..) | Object::Dictionary(_) | Object::Collection(_))
+                || global
+            {
+                object
+            } else {
+                Object::Document(self.context, Box::new(object))
+            };
         let index = self.objects.intern(object)?;
         Ok(Value::Object(self.reference(index)))
     }

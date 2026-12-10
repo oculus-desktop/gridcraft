@@ -148,14 +148,14 @@ winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457
 
 # Oculus Desktop fork of tiny-vba: this branch's VBA host needs its changes.
 [patch."https://github.com/matt123p/tiny-vba.git"]
-vba-compiler = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-diagnostics = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-syntax = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-vm = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-ir = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-foreign = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-ide = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-project = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-values = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-runtime = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
-vba-ui-egui = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "dbfdad617785427bbe416893444ae41ea7b1964f" }
+vba-compiler = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-diagnostics = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-syntax = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-vm = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-ir = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-foreign = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-ide = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-project = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-values = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-runtime = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }
+vba-ui-egui = { git = "https://github.com/oculus-desktop/tiny-vba.git", rev = "b82fc02cd78a99e454a370c2a4f4fe4e1747811e" }

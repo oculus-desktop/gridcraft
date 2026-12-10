@@ -148,15 +148,7 @@ impl Bridge {
         }
     }
     /// A chart with no data, its top left corner `left`, `top` points into the sheet.
-    fn empty_chart(
-        &mut self,
-        session: &mut Session,
-        sheet: usize,
-        left: f64,
-        top: f64,
-        width: f64,
-        height: f64,
-    ) -> HostResult<(u32, SheetIdentity)> {
+    fn empty_chart(&mut self, session: &mut Session, sheet: usize, left: f64, top: f64, width: f64, height: f64) -> HostResult<(u32, SheetIdentity)> {
         let sh = session.doc().map_err(|e| failure(91, e.to_string()))?.wb.sheet(sheet).ok_or_else(|| failure(91, "worksheet deleted"))?;
         if sh.is_protected() || sh.charts.len() >= super::MAX_OBJECTS {
             return Err(failure(1004, "worksheet protected or chart budget exceeded"));

@@ -11,8 +11,12 @@ const MAX_TEXT: usize = 16 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MessageKind {
     /// `buttons` is VBA's style word: the low nibble picks the buttons, 0x70 the icon.
-    Message { buttons: i32 },
-    Input { default: String },
+    Message {
+        buttons: i32,
+    },
+    Input {
+        default: String,
+    },
     /// `ThisWorkbook.Save`: the embedding asks its user, saves if they agree, then answers.
     Save,
 }
