@@ -284,6 +284,30 @@ fn explicit_left_and_right_keep_their_side_on_a_right_to_left_sheet() {
 }
 
 #[test]
+fn rich_text_runs_print_in_their_own_colour_and_weight() {
+    use gridcraft_model::{CellRuns, Color, Run, RunFont};
+    let mut s = s();
+    s.execute("cell.set", json!({"cell": "A1", "input": "Alabama\ncounty"})).unwrap();
+    s.execute("home.formatCells", json!({"range": "A1", "style": {"font": {"color": {"Rgb": 16777215}}}})).unwrap();
+    let black = RunFont { color: Some(Color::Auto), ..Default::default() };
+    let red = RunFont { color: Some(Color::Rgb(0xFF0000)), bold: Some(true), ..Default::default() };
+    let sheet = s.doc_mut().unwrap();
+    std::sync::Arc::make_mut(&mut sheet.wb)
+        .sheet_mut(0)
+        .unwrap()
+        .cell_runs
+        .insert(CellRef::new(0, 0), CellRuns { runs: vec![Run { start: 0, len: 7, font: black }, Run { start: 7, len: 7, font: red }] });
+    let (pdf, _) = pdf_of(&mut s, json!({}));
+    let pdf = String::from_utf8_lossy(&pdf);
+    let colour_of = |text: &str| {
+        let before = &pdf[..pdf.find(&format!("({text}) Tj")).unwrap()];
+        before.lines().rev().find(|l| l.ends_with(" rg")).unwrap().to_string()
+    };
+    assert_eq!(colour_of("Alabama"), "0 0 0 rg");
+    assert_eq!(colour_of("county"), "1 0 0 rg");
+}
+
+#[test]
 fn rtl_sheet_pdf_mirrors_cells_merges_headings_and_object_anchors() {
     let mut s = s();
     s.execute("range.setValues", json!({"range": "A1", "values": [["FIRST", "SECOND"], [null, "MERGED"]]})).unwrap();

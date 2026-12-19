@@ -3,6 +3,8 @@ use super::{
     Baseline, CellRef, Color, Font, HAlign, MAX_COLS, Page, Point, RangeRef, ReadingOrder, Sheet, Style, StyleTable, TextDirection, Underline,
     VAlign, Value,
 };
+use gridcraft_model::{CellRuns, VertAlign, Workbook};
+use gridcraft_pdf::Rgb;
 use unicode_segmentation::UnicodeSegmentation;
 
 const PAD_PX: f32 = 2.0;
@@ -237,6 +239,64 @@ pub(super) struct TextPlacement<'a> {
     pub limits: (f32, f32),
 }
 
+/// A stretch of a rich-text cell with its own look.
+struct Segment<'a> {
+    text: &'a str,
+    font: Font,
+    size: f32,
+    color: Rgb,
+    underline: Underline,
+    strike: bool,
+    vert: VertAlign,
+}
+
+impl Segment<'_> {
+    fn width(&self) -> f32 {
+        gridcraft_pdf::text_width(self.font, self.size, self.text)
+    }
+}
+
+/// The segments of bytes `from..to` of a rich-text cell. `size` and `color` are what the cell's own
+/// font prints with; a run's size scales with the former and its colour replaces the latter.
+fn segments<'a>(runs: &CellRuns, text: &'a str, (from, to): (usize, usize), style: &Style, size: f32, color: Rgb, wb: &Workbook) -> Vec<Segment<'a>> {
+    runs.runs
+        .iter()
+        .filter_map(|run| {
+            let start = (run.start as usize).max(from);
+            let end = (run.start as usize).saturating_add(run.len as usize).min(to);
+            let part = text.get(start..end).filter(|p| !p.is_empty())?;
+            let f = run.font.merged(&style.font);
+            let mut size = (size * f.size / style.font.size.max(1.0)).clamp(1.0, 409.0);
+            if f.vert != VertAlign::Baseline {
+                size *= 0.65;
+            }
+            Some(Segment {
+                text: part,
+                font: Font::styled(Font::family_for(&f.name), f.bold, f.italic),
+                size,
+                // "Automatic" in a run means black again, whatever the cell's own colour.
+                color: run.font.color.map_or(color, |c| rgb_of(c, wb).unwrap_or([0, 0, 0])),
+                underline: f.underline,
+                strike: f.strike,
+                vert: f.vert,
+            })
+        })
+        .collect()
+}
+
+fn decorate(pg: &mut Page, (x, baseline): (f32, f32), width: f32, size: f32, underline: Underline, strike: bool, color: Rgb) {
+    if underline != Underline::None {
+        let uw = (size * 0.06).max(0.2);
+        pg.stroke_line(x, baseline + size * 0.12, x + width, baseline + size * 0.12, uw, color);
+        if matches!(underline, Underline::Double | Underline::DoubleAccounting) {
+            pg.stroke_line(x, baseline + size * 0.24, x + width, baseline + size * 0.24, uw, color);
+        }
+    }
+    if strike {
+        pg.stroke_line(x, baseline - size * 0.3, x + width, baseline - size * 0.3, (size * 0.06).max(0.2), color);
+    }
+}
+
 pub(super) fn draw_text(pg: &mut Page, b: &Block, placement: TextPlacement<'_>) {
     let TextPlacement { cell: c, look: l, rect, merged, merges, limits } = placement;
     let (x, y, w, h) = rect;
@@ -281,8 +341,22 @@ pub(super) fn draw_text(pg: &mut Page, b: &Block, placement: TextPlacement<'_>) 
     if text.is_empty() {
         return;
     }
+    // Rich-text runs apply while the cell shows exactly the text they describe.
+    let rich = match (sh.cell_runs.get(&c), &v) {
+        (Some(runs), Value::Text(t)) if runs.valid_for(t) && !sh.show_formulas => {
+            let as_shown = if wrap { t.to_string() } else { t.replace(['\n', '\r'], " ") };
+            (as_shown == text).then_some((runs, as_shown))
+        }
+        _ => None,
+    };
     let direction = text_direction(st.align.reading_order.unwrap_or_default()).resolve(&text);
     let mut tw = gridcraft_pdf::text_width_with_direction(font, size, &text, direction);
+    if let Some((runs, source)) = &rich
+        && !wrap
+        && direction != TextDirection::RightToLeft
+    {
+        tw = segments(runs, source, (0, source.len()), st, size, color, wb).iter().map(Segment::width).sum();
+    }
     if st.align.shrink && !wrap && tw > avail && tw > 0.0 {
         size = (size * avail / tw).max(1.0);
         tw = gridcraft_pdf::text_width_with_direction(font, size, &text, direction);
@@ -374,8 +448,23 @@ pub(super) fn draw_text(pg: &mut Page, b: &Block, placement: TextPlacement<'_>) 
         pg.restore();
         return;
     }
+    let mut cursor = 0;
     for (i, line) in lines.iter().enumerate() {
-        let lw = gridcraft_pdf::text_width_with_direction(font, size, &line.text, line.direction);
+        // Where this line sits in the text, to find the runs that cover it.
+        let span = rich.as_ref().and_then(|(_, source)| {
+            let from = cursor + source.get(cursor..)?.find(&line.text)?;
+            cursor = from + line.text.len();
+            Some((from, cursor))
+        });
+        let parts = match (&rich, span) {
+            (Some((runs, source)), Some(span)) if line.direction != TextDirection::RightToLeft => segments(runs, source, span, st, size, color, wb),
+            _ => Vec::new(),
+        };
+        let lw = if parts.is_empty() {
+            gridcraft_pdf::text_width_with_direction(font, size, &line.text, line.direction)
+        } else {
+            parts.iter().map(Segment::width).sum()
+        };
         let lx = match h_align {
             HAlign::Right => x + w - pad - lw - indent,
             HAlign::Center => x + (w + across - lw) / 2.0,
@@ -386,16 +475,24 @@ pub(super) fn draw_text(pg: &mut Page, b: &Block, placement: TextPlacement<'_>) 
             continue;
         }
         let lx = b.text_x(lx, lw);
-        pg.text_with_direction(Point::new(lx, ly), size, font, color, &line.text, line.direction);
-        if st.font.underline != Underline::None {
-            let uw = (size * 0.06).max(0.2);
-            pg.stroke_line(lx, ly + size * 0.12, lx + lw, ly + size * 0.12, uw, color);
-            if matches!(st.font.underline, Underline::Double | Underline::DoubleAccounting) {
-                pg.stroke_line(lx, ly + size * 0.24, lx + lw, ly + size * 0.24, uw, color);
-            }
+        if parts.is_empty() {
+            // Right-to-left text is not split, but still takes its first run's colour.
+            let color = rich.as_ref().and_then(|(runs, _)| runs.runs.first()?.font.color).and_then(|c| rgb_of(c, wb)).unwrap_or(color);
+            pg.text_with_direction(Point::new(lx, ly), size, font, color, &line.text, line.direction);
+            decorate(pg, (lx, ly), lw, size, st.font.underline, st.font.strike, color);
+            continue;
         }
-        if st.font.strike {
-            pg.stroke_line(lx, ly - size * 0.3, lx + lw, ly - size * 0.3, (size * 0.06).max(0.2), color);
+        let mut at = lx;
+        for part in &parts {
+            let baseline = match part.vert {
+                VertAlign::Superscript => ly - size * 0.35,
+                VertAlign::Subscript => ly + size * 0.15,
+                VertAlign::Baseline => ly,
+            };
+            let width = part.width();
+            pg.text_with_direction(Point::new(at, baseline), part.size, part.font, part.color, part.text, line.direction);
+            decorate(pg, (at, baseline), width, part.size, part.underline, part.strike, part.color);
+            at += width;
         }
     }
     pg.restore();
