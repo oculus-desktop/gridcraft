@@ -8675,3 +8675,20 @@ fn whole_cell_formatting_overrides_runs() {
     let cr = runs_of(&s, "A3").expect("runs stay");
     assert!(cr.runs.iter().all(|r| r.font.color.is_none()), "the cell colour replaces every run's colour");
 }
+
+#[test]
+fn autosum_reaches_past_blank_cells() {
+    let mut s = s();
+    for (cell, input) in [("H1", "1"), ("H2", "2"), ("H3", "3"), ("J9", "4"), ("K9", "5")] {
+        s.execute("cell.set", json!({"cell": cell, "input": input})).unwrap();
+    }
+    let r = s.execute("formulas.autoSum", json!({"range": "H5"})).unwrap();
+    assert_eq!(r["formula"], "=SUM(H1:H4)");
+    assert_eq!(v(&s, "H5"), Value::number(6.0));
+    // The same along a row.
+    let r = s.execute("formulas.autoSum", json!({"range": "M9"})).unwrap();
+    assert_eq!(r["formula"], "=SUM(J9:L9)");
+    // Text ends the search: nothing to add up.
+    s.execute("cell.set", json!({"cell": "O20", "input": "label"})).unwrap();
+    assert!(s.execute("formulas.autoSum", json!({"range": "O22"})).unwrap()["formula"].is_null());
+}

@@ -174,26 +174,28 @@ fn block_totals(sh: &gridcraft_model::sheet::Sheet, sel: RangeRef, used: RangeRe
 }
 
 /// The range a single cell's AutoSum guesses: the numbers above it, else the numbers to its left.
+/// With neither next to the cell, the nearest block of numbers past empty cells (above first), as
+/// in Excel; the empty cells are part of the range.
 fn guessed_range(sh: &gridcraft_model::sheet::Sheet, at: CellRef) -> Option<RangeRef> {
     let numeric = |c: CellRef| sh.value(c).is_number();
-    let mut range = None;
-    if at.row > 0 && (numeric(CellRef::new(at.row - 1, at.col)) || at.col == 0 || !numeric(CellRef::new(at.row, at.col - 1))) {
-        let mut top = at.row - 1;
-        while top > 0 && numeric(CellRef::new(top - 1, at.col)) {
-            top -= 1;
+    // The numbers ending at the last filled cell of `0..end`, if that cell is one.
+    let block = |end: u32, cell: &dyn Fn(u32) -> CellRef| -> Option<u32> {
+        let last = (0..end).rev().find(|&i| !sh.value(cell(i)).is_empty())?;
+        if !numeric(cell(last)) {
+            return None;
         }
-        if numeric(CellRef::new(at.row - 1, at.col)) {
-            range = Some(RangeRef::new(CellRef::new(top, at.col), CellRef::new(at.row - 1, at.col)));
-        }
+        Some((0..last).rev().take_while(|&i| numeric(cell(i))).last().unwrap_or(last))
+    };
+    let above = block(at.row, &|row| CellRef::new(row, at.col)).map(|top| RangeRef::new(CellRef::new(top, at.col), CellRef::new(at.row - 1, at.col)));
+    let left =
+        block(at.col, &|col| CellRef::new(at.row, col)).map(|left| RangeRef::new(CellRef::new(at.row, left), CellRef::new(at.row, at.col - 1)));
+    let adjacent_above = at.row > 0 && numeric(CellRef::new(at.row - 1, at.col));
+    let adjacent_left = at.col > 0 && numeric(CellRef::new(at.row, at.col - 1));
+    match (adjacent_above, adjacent_left) {
+        (true, _) => above,
+        (false, true) => left,
+        (false, false) => above.or(left),
     }
-    if range.is_none() && at.col > 0 && numeric(CellRef::new(at.row, at.col - 1)) {
-        let mut left = at.col - 1;
-        while left > 0 && numeric(CellRef::new(at.row, left - 1)) {
-            left -= 1;
-        }
-        range = Some(RangeRef::new(CellRef::new(at.row, left), CellRef::new(at.row, at.col - 1)));
-    }
-    range
 }
 
 fn auto_sum(s: &mut Session, p: &Json) -> Result<Json> {
