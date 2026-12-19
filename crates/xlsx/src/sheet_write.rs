@@ -197,6 +197,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> (
     push_fragment_kids(&mut part.root, &rules_frag);
 
     let kept = build_sheet_printing(sheet, &mut part.features.print, &mut rels, out);
+    push_fragment_kids(&mut part.root, &kept.custom_properties());
     part.features.drawing = write_sheet_drawing_rel(wb, si, sheet, &mut rels, out);
     let (legacy_rid, notes_frag) = write_sheet_notes_frag(sheet, si, &kept, &mut rels, out);
     part.features.legacy_drawing = legacy_rid;
@@ -209,7 +210,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> (
             let n = out.tables;
             let name = table_name(&t.name, &mut used_names, out.table_id);
             let filter = table_filter(sheet, t);
-            let xml = table_xml(t, cols, &name, out.table_id, &filter, out);
+            let xml = table_xml(t, cols, &name, out.table_id, &filter, &wb.cell_styles, out);
             out.part(&format!("xl/tables/table{n}.xml"), Some(CT_TABLE), xml.into_bytes());
             part.features.table_parts.push(rels.add("table", &format!("../tables/table{n}.xml")));
         }

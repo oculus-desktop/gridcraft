@@ -510,7 +510,7 @@ impl KeptReader {
             .collect();
         // Controls and OLE objects are drawn from shapes in the legacy VML drawing. Controls only
         // the drawing lists need it too, whether or not a `<controls>` element is left.
-        if frags.iter().any(|(slot, _)| slot != "picture") || controls.vml_only_unmodelled {
+        if frags.iter().any(|(slot, _)| slot != "picture" && slot != "customProperties") || controls.vml_only_unmodelled {
             match self.vml(cx, rels, scan.legacy_drawing.as_deref(), seen, read_controls) {
                 Ok((vml, parts)) => {
                     p.parts.extend(parts);
@@ -518,7 +518,7 @@ impl KeptReader {
                 }
                 Err(why) => {
                     cx.warn(format!("sheet \"{name}\": controls and embedded objects were dropped: {why}"));
-                    frags.retain(|(slot, _)| slot == "picture");
+                    frags.retain(|(slot, _)| slot == "picture" || slot == "customProperties");
                 }
             }
         }
@@ -654,7 +654,7 @@ struct SheetScan {
     page_setup: Option<String>,
 }
 
-/// Finds the sheet's `<picture>`, `<oleObjects>`, `<controls>` (also inside
+/// Finds the sheet's `<customProperties>`, `<picture>`, `<oleObjects>`, `<controls>` (also inside
 /// `<mc:AlternateContent>`) and the `<legacyDrawing>` and `<legacyDrawingHF>` ids. `None` when the XML is damaged.
 fn scan_sheet(bytes: &[u8]) -> Option<SheetScan> {
     let data = xml::to_utf8(bytes);
@@ -696,7 +696,7 @@ fn scan_sheet(bytes: &[u8]) -> Option<SheetScan> {
                 }
                 reader.read_to_end(e.name()).ok()?;
                 let end = usize::try_from(reader.buffer_position()).ok()?;
-                let wanted = matches!(local.as_slice(), b"picture" | b"oleObjects" | b"controls" | b"AlternateContent");
+                let wanted = matches!(local.as_slice(), b"customProperties" | b"picture" | b"oleObjects" | b"controls" | b"AlternateContent");
                 if wanted && end.saturating_sub(start) <= MAX_FRAGMENT {
                     let frag = text.get(start..end)?;
                     push_fragment(&mut out, frag, &local, &decls);
@@ -745,7 +745,7 @@ fn push_fragment(out: &mut SheetScan, frag: &str, local: &[u8], decls: &[(String
     } else {
         String::from_utf8_lossy(local).into_owned()
     };
-    if SHEET_SLOTS.contains(&slot.as_str()) && !out.fragments.iter().any(|(s, _)| *s == slot) {
+    if KEPT_SLOTS.contains(&slot.as_str()) && !out.fragments.iter().any(|(s, _)| *s == slot) {
         out.fragments.push((slot, frag));
     }
 }

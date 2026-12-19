@@ -83,6 +83,12 @@ impl<'a> SheetKept<'a> {
         self.ids.get(old).map(String::as_str)
     }
 
+    /// The kept `<customProperties>` (they go after `<colBreaks>`).
+    pub fn custom_properties(&self) -> String {
+        let Some(p) = self.p else { return String::new() };
+        p.elements.iter().filter(|e| e.slot == "customProperties").filter_map(|e| remap(&e.xml, &self.ids)).collect()
+    }
+
     /// The kept sheet elements, in schema order, with GridCraft's own form control entries
     /// (`controls`, see `controls::write`) in the sheet's one `<controls>` element.
     pub fn elements(&self, controls: &str) -> String {

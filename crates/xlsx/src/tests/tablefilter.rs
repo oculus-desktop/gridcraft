@@ -26,6 +26,8 @@ fn table(range: &str, cols: &[&str]) -> Table {
                 totals: TotalsFn::None,
                 totals_label: None,
                 formula: None,
+                data_style: None,
+                data_cell_style: None,
                 unique_name: None,
                 xml: None,
             })

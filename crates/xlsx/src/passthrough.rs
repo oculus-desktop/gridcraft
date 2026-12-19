@@ -108,17 +108,19 @@ const NS_REL_STRICT: &str = "http://purl.oclc.org/ooxml/officeDocument/relations
 const CT_VML: &str = "application/vnd.openxmlformats-officedocument.vmlDrawing";
 
 /// Relationship kinds (last segment of the type) kept from the package root.
-const PACKAGE_ROOTS: &[&str] = &["custom-properties", "extensibility", "webextensiontaskpanes"];
+const PACKAGE_ROOTS: &[&str] = &["custom-properties", "classificationlabels", "extensibility", "webextensiontaskpanes"];
 /// Relationship kinds kept from the workbook without a workbook element.
 const WORKBOOK_ROOTS: &[&str] = &["customXml", "connections", "xmlMaps"];
 /// Relationship kinds kept from a sheet without a sheet element.
 const SHEET_ROOTS: &[&str] = &["queryTable", "tableSingleCells"];
 /// Sheet relationship kinds that mean the sheet XML may hold elements worth keeping.
-const SHEET_ELEMENT_KINDS: &[&str] = &["oleObject", "ctrlProp", "control", "image", "package", "printerSettings"];
+const SHEET_ELEMENT_KINDS: &[&str] = &["oleObject", "ctrlProp", "control", "image", "package", "printerSettings", "customProperty"];
 /// Attributes of `<fileVersion>` (CT_FileVersion).
 const FILE_VERSION_ATTRS: &[&str] = &["appName", "lastEdited", "lowestEdited", "rupBuild", "codeName"];
-/// Kept sheet elements, in schema order (all after `<legacyDrawing>`, before `<tableParts>`).
+/// Kept sheet elements written after `<legacyDrawing>` (before `<tableParts>`), in schema order.
 const SHEET_SLOTS: &[&str] = &["legacyDrawingHF", "picture", "oleObjects", "controls"];
+/// Kept sheet elements: [`SHEET_SLOTS`] and `<customProperties>` (written after `<colBreaks>`).
+const KEPT_SLOTS: &[&str] = &["customProperties", "legacyDrawingHF", "picture", "oleObjects", "controls"];
 /// Rewritten kinds a kept PivotTable (source in another workbook) reaches: the table, from the
 /// sheet, and its cache, which the workbook keeps (several tables can share one cache).
 const PIVOT_TABLE_GRAPH: &[&str] = &["pivotTable", "pivotCacheDefinition"];
@@ -185,6 +187,7 @@ const CHART_GRAPH: &[&str] = &["chart", "chartstyle", "chartcolorstyle", "chartu
 const OWN_DIRS: &[&str] = &[
     "customxml/",
     "docprops/custom.xml",
+    "docmetadata/",
     "customui/",
     "xl/externallinks/",
     "xl/connections.xml",
@@ -195,6 +198,7 @@ const OWN_DIRS: &[&str] = &[
     "xl/activex/",
     "xl/webextensions/",
     "xl/printersettings/",
+    "xl/customproperty",
     "xl/model/",
 ];
 

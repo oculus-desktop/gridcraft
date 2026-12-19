@@ -38,6 +38,8 @@ pub(super) fn from_craft_table(cx: &mut Ctx<'_>, t: &craft_xlsx::Table) -> Table
                 totals,
                 totals_label,
                 formula: c.calculated_formula.as_ref().map(|(f, _)| from_file(f.trim())),
+                data_style: c.data_dxf_id.and_then(|i| cx.dxfs.get(i as usize)).cloned(),
+                data_cell_style: c.data_cell_style.clone(),
                 unique_name: c.unique_name.clone(),
                 xml,
             }

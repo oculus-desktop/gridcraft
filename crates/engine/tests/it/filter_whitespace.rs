@@ -606,6 +606,8 @@ fn migration_preserves_manual_hidden_rows_and_sibling_table_filters_2943() {
             totals: TotalsFn::None,
             totals_label: None,
             formula: None,
+            data_style: None,
+            data_cell_style: None,
             unique_name: None,
             xml: None,
         };

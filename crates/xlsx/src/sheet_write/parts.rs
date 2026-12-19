@@ -158,7 +158,16 @@ pub(super) fn table_filter(sheet: &Sheet, t: &Table) -> Vec<(u32, FilterCriterio
     criteria
 }
 
-pub(super) fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, filter: &[(u32, FilterCriterion)], out: &mut Out) -> String {
+/// `named`: the workbook's named cell styles; a column's cell style is written only when it exists.
+pub(super) fn table_xml(
+    t: &Table,
+    cols: &[String],
+    name: &str,
+    id: u32,
+    filter: &[(u32, FilterCriterion)],
+    named: &[(String, Style)],
+    out: &mut Out,
+) -> String {
     let mut s =
         format!("{XML_DECL}<table xmlns=\"{NS_MAIN}\" id=\"{id}\" name=\"{0}\" displayName=\"{0}\" ref=\"{1}\"", esc_attr(name), t.range.a1());
     if !t.header_row {
@@ -208,6 +217,12 @@ pub(super) fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, filter:
             let _ = write!(s, " totalsRowFunction=\"{f}\"");
         } else if let Some(l) = col.and_then(|c| c.totals_label.as_ref()) {
             let _ = write!(s, " totalsRowLabel=\"{}\"", esc_attr(l));
+        }
+        if let Some(st) = col.and_then(|c| c.data_style.as_ref()) {
+            let _ = write!(s, " dataDxfId=\"{}\"", dxf_id(&mut out.dxfs, st));
+        }
+        if let Some(cs) = col.and_then(|c| c.data_cell_style.as_deref()).filter(|n| *n == "Normal" || named.iter().any(|(x, _)| x == n)) {
+            let _ = write!(s, " dataCellStyle=\"{}\"", esc_attr(cs));
         }
         let calc = col.and_then(|c| c.formula.as_ref()).filter(|f| !f.is_empty());
         let custom = if totals == TotalsFn::Custom { col.and_then(|c| c.totals_label.as_ref()) } else { None };
@@ -450,6 +465,8 @@ mod tests {
             totals: TotalsFn::None,
             totals_label: None,
             formula: None,
+            data_style: None,
+            data_cell_style: None,
             unique_name: None,
             xml: None,
         };
