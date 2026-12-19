@@ -243,6 +243,25 @@ fn chart_recommendations_follow_the_data_shape() {
 }
 
 #[test]
+fn multi_area_chart_reads_two_heading_rows() {
+    let mut s = Session::new();
+    s.execute("file.new", json!({})).unwrap();
+    let rows = [["Area", "Estimate", ""], ["", "2024", "2025"], ["North", "1", "2"], ["South", "3", "4"]];
+    for (r, row) in rows.iter().enumerate() {
+        for (c, text) in row.iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+            let cell = format!("{}{}", ['A', 'C', 'D'][c], r + 3);
+            s.execute("cell.set", json!({"cell": cell, "input": text})).unwrap();
+        }
+    }
+    s.execute("insert.chart", json!({"range": "A3:A6,C3:D6", "type": "column"})).unwrap();
+    let chart = &s.doc().unwrap().wb.sheet(0).unwrap().charts[0];
+    assert_eq!(chart.series.len(), 2);
+    assert_eq!(chart.series[0].name.as_deref(), Some("Sheet1!$C$4"));
+    assert_eq!(chart.series[0].values, "Sheet1!$C$5:$C$6");
+    assert_eq!(chart.series[1].categories.as_deref(), Some("Sheet1!$A$5:$A$6"));
+}
+
+#[test]
 fn chart_uses_text_first_area_as_categories_for_later_areas() {
     let mut s = s();
     s.execute(

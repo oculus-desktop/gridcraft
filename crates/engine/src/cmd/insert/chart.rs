@@ -150,7 +150,17 @@ pub(crate) fn series_from_areas(sh: &Sheet, areas: &[RangeRef]) -> Result<(Range
     if !valid_shape {
         return Err(bad("insert.chart", "multi-area charts require a text category column followed by series areas of the same height"));
     }
-    let category = series_from_range(sh, first, false).into_iter().next().map(|series| series.values);
+    // Blank category cells under the first are more heading rows (a heading merged downwards over
+    // group and year rows): the data starts below them.
+    let headings = 1 + (first.start.row + 1..first.end.row).take_while(|&row| sh.value(CellRef::new(row, first.start.col)).is_empty()).count() as u32;
+    let body = |area: RangeRef| RangeRef::new(CellRef::new(area.start.row + headings, area.start.col), area.end);
+    let q = gridcraft_formula::quote_sheet(&sh.name);
+    let absolute = |a: RangeRef| {
+        let at = |c: CellRef| format!("${}${}", gridcraft_core::col_to_letters(c.col), c.row + 1);
+        format!("{q}!{}:{}", at(a.start), at(a.end))
+    };
+    let category =
+        if headings > 1 { Some(absolute(body(first))) } else { series_from_range(sh, first, false).into_iter().next().map(|series| series.values) };
     let mut series = Vec::new();
     // Each column of each further area is a series of its own.
     let columns = areas
@@ -161,10 +171,19 @@ pub(crate) fn series_from_areas(sh: &Sheet, areas: &[RangeRef]) -> Result<(Range
         if series.len() >= MAX_AREA_SERIES {
             return Err(bad("insert.chart", "too many series columns for a chart"));
         }
-        let mut column_series = series_from_range(sh, column, false);
+        let mut column_series = series_from_range(sh, if headings > 1 { body(column) } else { column }, false);
         let Some(mut item) = column_series.pop() else {
             return Err(EngineError::Other("Select data for the chart first.".into()));
         };
+        if headings > 1 {
+            // The lowest heading over the column names it.
+            item.values = absolute(body(column));
+            item.name = (column.start.row..column.start.row + headings)
+                .rev()
+                .map(|row| CellRef::new(row, column.start.col))
+                .find(|&c| !sh.value(c).is_empty())
+                .map(|c| format!("{q}!${}${}", gridcraft_core::col_to_letters(c.col), c.row + 1));
+        }
         if item.name.is_none() {
             return Err(bad("insert.chart", "multi-area series columns require headers"));
         }
