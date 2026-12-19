@@ -145,16 +145,24 @@ pub(crate) fn series_from_areas(sh: &Sheet, areas: &[RangeRef]) -> Result<(Range
     }
     let valid_shape = first.width() == 1
         && first.height() > 1
-        && areas.iter().skip(1).all(|area| area.width() == 1 && area.height() == first.height())
+        && areas.iter().skip(1).all(|area| area.height() == first.height())
         && first.iter().all(|cell| sh.value(cell).is_text() || sh.value(cell).is_empty());
     if !valid_shape {
-        return Err(bad("insert.chart", "multi-area charts require a text category column followed by equal-height series columns"));
+        return Err(bad("insert.chart", "multi-area charts require a text category column followed by series areas of the same height"));
     }
     let category = series_from_range(sh, first, false).into_iter().next().map(|series| series.values);
-    let mut series = Vec::with_capacity(areas.len() - 1);
-    for area in &areas[1..] {
-        let mut area_series = series_from_range(sh, *area, false);
-        let Some(mut item) = area_series.pop() else {
+    let mut series = Vec::new();
+    // Each column of each further area is a series of its own.
+    let columns = areas
+        .iter()
+        .skip(1)
+        .flat_map(|area| (area.start.col..=area.end.col).map(|c| RangeRef::new(CellRef::new(area.start.row, c), CellRef::new(area.end.row, c))));
+    for column in columns {
+        if series.len() >= MAX_AREA_SERIES {
+            return Err(bad("insert.chart", "too many series columns for a chart"));
+        }
+        let mut column_series = series_from_range(sh, column, false);
+        let Some(mut item) = column_series.pop() else {
             return Err(EngineError::Other("Select data for the chart first.".into()));
         };
         if item.name.is_none() {
@@ -176,6 +184,9 @@ pub fn scatter_x_from_first(kind: ChartKind, series: &mut Vec<Series>) {
         }
     }
 }
+
+/// Most series a multi-area selection may make (Excel's limit per chart).
+const MAX_AREA_SERIES: usize = 255;
 
 /// Most cells a chart's source block may span (bounds the series it builds).
 const MAX_CHART_CELLS: u64 = 1_000_000;

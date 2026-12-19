@@ -8692,3 +8692,20 @@ fn autosum_reaches_past_blank_cells() {
     s.execute("cell.set", json!({"cell": "O20", "input": "label"})).unwrap();
     assert!(s.execute("formulas.autoSum", json!({"range": "O22"})).unwrap()["formula"].is_null());
 }
+
+#[test]
+fn chart_from_a_category_column_and_a_multi_column_area() {
+    let mut s = s();
+    let rows = [["Month", "North", "South"], ["Jan", "1", "2"], ["Feb", "3", "4"]];
+    for (r, row) in rows.iter().enumerate() {
+        for (col, input) in ["H", "J", "K"].iter().zip(row) {
+            s.execute("cell.set", json!({"cell": format!("{col}{}", r + 1), "input": input})).unwrap();
+        }
+    }
+    s.execute("insert.chart", json!({"range": "H1:H3,J1:K3", "type": "column"})).unwrap();
+    let d = s.doc().unwrap();
+    let chart = d.wb.active().unwrap().charts.last().unwrap().clone();
+    assert_eq!(chart.series.len(), 2);
+    assert!(chart.series.iter().all(|x| x.categories.as_deref().is_some_and(|c| c.ends_with("$H$2:$H$3"))));
+    assert!(chart.series[1].values.ends_with("$K$2:$K$3"), "{}", chart.series[1].values);
+}
