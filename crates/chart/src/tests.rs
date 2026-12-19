@@ -156,6 +156,22 @@ fn every_kind_renders_sanely() {
 }
 
 #[test]
+fn an_unnamed_single_series_gives_no_automatic_title() {
+    let mut c = chart(ChartKind::ColumnClustered);
+    c.title = None;
+    c.legend = LegendPos::None;
+    let mut d = sample(ChartKind::ColumnClustered);
+    d.series.truncate(1);
+    d.series[0].name = "Series1".into();
+    c.series = vec![gridcraft_model::Series { values: "Sheet1!A1:A3".into(), ..Default::default() }];
+    let prims = render(&c, &d, 400.0, 300.0, &ApproxMeasure);
+    assert!(!texts(&prims).contains(&"Series1"), "{:?}", texts(&prims));
+    c.series[0].name = Some("Sheet1!A1".into());
+    let prims = render(&c, &d, 400.0, 300.0, &ApproxMeasure);
+    assert!(texts(&prims).contains(&"Series1"));
+}
+
+#[test]
 fn doughnut_draws_each_series_as_a_ring() {
     let mut c = chart(ChartKind::Doughnut);
     c.title = None;
