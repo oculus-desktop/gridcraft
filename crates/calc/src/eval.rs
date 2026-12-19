@@ -653,7 +653,10 @@ impl<'h> Evaluator<'h> {
                 l => l,
             };
         }
-        let v = self.value(x);
+        let mut v = self.value(x);
+        if op != UnOp::Plus && self.transition_evaluation() {
+            v = array::text_as_zero(&v);
+        }
         let sys = self.host.workbook().date_system;
         Ev::V(map_unary(
             &v,
@@ -666,6 +669,11 @@ impl<'h> Evaluator<'h> {
             op == UnOp::Plus,
             sys,
         ))
+    }
+
+    /// The formula's sheet follows Lotus 1-2-3 rules ("Transition formula evaluation").
+    fn transition_evaluation(&self) -> bool {
+        self.host.workbook().sheet(self.sheet).is_some_and(|s| s.transition_evaluation)
     }
 
     fn implicit_intersect(&self, a: &Area) -> Option<CellRef> {
@@ -764,7 +772,11 @@ impl<'h> Evaluator<'h> {
                 }
                 let mut acc = self.value(left);
                 while let Some((o, r)) = rest.pop() {
-                    let y = self.value(r);
+                    let mut y = self.value(r);
+                    if matches!(o, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow) && self.transition_evaluation() {
+                        acc = array::text_as_zero(&acc);
+                        y = array::text_as_zero(&y);
+                    }
                     acc = binary_values(o, &acc, &y, self.host.workbook().date_system);
                 }
                 Ev::V(acc)

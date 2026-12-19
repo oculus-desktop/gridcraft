@@ -150,6 +150,10 @@ pub struct Sheet {
     pub summary_below: bool,
     #[serde(default = "yes")]
     pub summary_right: bool,
+    /// Excel's "Transition formula evaluation" (Lotus 1-2-3 rules), saved as
+    /// `sheetPr transitionEvaluation`: text counts as 0 in arithmetic on this sheet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub transition_evaluation: bool,
     pub right_to_left: bool,
     pub zoom: u16,
     pub cond_formats: Vec<CondFormat>,
@@ -234,6 +238,7 @@ impl Sheet {
             show_outline_symbols: true,
             summary_below: true,
             summary_right: true,
+            transition_evaluation: false,
             show_headings: true,
             show_formulas: false,
             show_zeros: true,

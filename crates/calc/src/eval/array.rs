@@ -65,6 +65,15 @@ pub(super) fn map_unary(v: &Value, f: &dyn Fn(f64) -> Value, plus: bool, sys: gr
     }
 }
 
+/// Text (also inside an array) as 0, for sheets with transition formula evaluation.
+pub(super) fn text_as_zero(v: &Value) -> Value {
+    match v {
+        Value::Array(a) => Value::from(Array { rows: a.rows, cols: a.cols, data: a.data.iter().map(text_as_zero).collect() }),
+        Value::Text(_) => Value::number(0.0),
+        other => other.clone(),
+    }
+}
+
 /// Element-wise combination with Excel's broadcasting.
 pub fn zip2(a: &Value, b: &Value, f: impl Fn(&Value, &Value) -> Value) -> Value {
     match (a, b) {

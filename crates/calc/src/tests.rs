@@ -103,6 +103,27 @@ fn arithmetic_and_dependencies() {
     assert_eq!(t.num("B1"), 11.0);
 }
 
+/// Excel's "Transition formula evaluation" sheets (`sheetPr transitionEvaluation`) count text as
+/// 0 in arithmetic; other sheets give #VALUE!.
+#[test]
+fn transition_evaluation_counts_text_as_zero() {
+    let mut t = T::new();
+    t.set("A1", "'");
+    t.set("A2", "abc");
+    t.set("B1", "=5*A1");
+    t.set("B2", "=ROUND(2*((A2-8)/80),1)");
+    t.set("B3", "=-A2");
+    t.set("B4", "=A2&\"x\"");
+    assert_eq!(t.get("B1"), Value::Error(CellError::Value));
+    t.wb.sheet_mut(0).unwrap().transition_evaluation = true;
+    t.set("B1", "=5*A1");
+    t.set("B2", "=ROUND(2*((A2-8)/80),1)");
+    t.set("B3", "=-A2");
+    t.set("B4", "=A2&\"x\"");
+    assert_eq!((t.num("B1"), t.num("B2"), t.num("B3")), (0.0, -0.2, 0.0));
+    assert_eq!(t.get("B4"), Value::text("abcx"));
+}
+
 #[test]
 fn chains_out_of_order() {
     let mut t = T::new();

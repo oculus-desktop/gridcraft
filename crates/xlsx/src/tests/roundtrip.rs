@@ -2594,6 +2594,7 @@ fn rotated_drawing_keeps_vba_assignment_name_and_sheet_code_name() {
     let mut wb = sample();
     let sheet = wb.sheet_mut(0).unwrap();
     sheet.code_name = Some("ReportSheet".into());
+    sheet.transition_evaluation = true;
     let shape = &mut sheet.shapes[0];
     shape.on_action = Some("Module1.RefreshReport".into());
     shape.format.office_id = Some(1034);
@@ -2601,6 +2602,7 @@ fn rotated_drawing_keeps_vba_assignment_name_and_sheet_code_name() {
     let (back, _) = read_xlsx(&write_xlsx(&wb).unwrap()).unwrap();
     let sheet = back.sheet(0).unwrap();
     assert_eq!(sheet.code_name.as_deref(), Some("ReportSheet"));
+    assert!(sheet.transition_evaluation);
     let shape = sheet.shapes.iter().find(|s| s.format.office_id == Some(1034)).unwrap();
     assert_eq!(shape.rotation, 30.0);
     assert_eq!(shape.on_action.as_deref(), Some("Module1.RefreshReport"));
