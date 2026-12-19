@@ -1,7 +1,7 @@
 //! Formatting: Home › Font, Alignment, Number, Styles, Cells › Format.
 
 use gridcraft_core::{CellRef, RangeRef};
-use gridcraft_model::{BorderLine, BorderStyle, Borders, Color, Fill, HAlign, NumFmt, Style, StyleId, Theme, Underline, VAlign, VertAlign};
+use gridcraft_model::{BorderLine, BorderStyle, Borders, Color, Fill, Font, HAlign, NumFmt, Style, StyleId, Theme, Underline, VAlign, VertAlign};
 use serde_json::{Value as Json, json};
 
 use super::{
@@ -251,6 +251,18 @@ pub(crate) fn apply_style_to(s: &mut Session, sheet: usize, ranges: &[gridcraft_
         return Err(EngineError::Other("The cell or chart you're trying to change is on a protected sheet.".into()));
     }
     edit(s, |cx| {
+        // Fonts of the rich-text cells before the change, to drop what it overrides from their runs.
+        let rich: Vec<(CellRef, Font)> = cx
+            .wb
+            .sheet(sheet)
+            .map(|sh| {
+                sh.cell_runs
+                    .keys()
+                    .filter(|c| ranges.iter().any(|r| r.contains(**c)))
+                    .map(|c| (*c, cx.wb.styles.get(sh.style_id(*c)).font.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
         // Formatting on a protected sheet keeps the cell's permission flags: a format call
         // that flips `locked` from the format permission would authorize content edits that
         // the password should still gate, so those flags may not change (Excel keeps that
@@ -309,8 +321,50 @@ pub(crate) fn apply_style_to(s: &mut Session, sheet: usize, ranges: &[gridcraft_
                 }
             }
         }
+        override_runs(cx, sheet, &rich)?;
         Ok(Json::Null)
     })
+}
+
+/// A font property applied to a whole cell replaces it in every rich-text run, as in Excel.
+fn override_runs(cx: &mut crate::cmd::Ctx<'_>, sheet: usize, before: &[(CellRef, Font)]) -> Result<()> {
+    for (c, old) in before {
+        let new = {
+            let Some(sh) = cx.wb.sheet(sheet) else { continue };
+            cx.wb.styles.get(sh.style_id(*c)).font.clone()
+        };
+        if new == *old {
+            continue;
+        }
+        let Some(cr) = cx.sheet_mut(sheet)?.cell_runs.get_mut(c) else { continue };
+        for font in cr.runs.iter_mut().map(|r| &mut r.font) {
+            if new.name != old.name {
+                font.name = None;
+            }
+            if new.size != old.size {
+                font.size = None;
+            }
+            if new.bold != old.bold {
+                font.bold = None;
+            }
+            if new.italic != old.italic {
+                font.italic = None;
+            }
+            if new.underline != old.underline {
+                font.underline = None;
+            }
+            if new.strike != old.strike {
+                font.strike = None;
+            }
+            if new.color != old.color {
+                font.color = None;
+            }
+            if new.vert != old.vert {
+                font.vert = None;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The style of the active cell (what toggles read).

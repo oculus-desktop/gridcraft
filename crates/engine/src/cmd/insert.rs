@@ -22,9 +22,9 @@ mod links;
 mod objects;
 mod table;
 
+pub(crate) use chart::series_from_areas;
 pub(super) use chart::update_data_table;
 pub use chart::{build_chart, chart_kind, recommend_charts, scatter_x_from_first, series_from_range};
-pub(crate) use chart::series_from_areas;
 use chart::{chart_delete, chart_set, chart_switch, insert_chart};
 use cond_format::{add_cf, clear_cf, insert_icon, manage_cf};
 use links::{comment, delete_comment, insert_link, open_link, reply_comment, resolve_comment, show_note};

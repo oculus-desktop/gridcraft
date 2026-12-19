@@ -1,6 +1,9 @@
 #![cfg(feature = "vba")]
 use gridcraft_engine::Session;
-use gridcraft_ui_egui::{Services, SheetApp, printing::{Destination, Printer}};
+use gridcraft_ui_egui::{
+    Services, SheetApp,
+    printing::{Destination, Printer},
+};
 use gridcraft_vba::Mode;
 use serde_json::json;
 use std::{cell::RefCell, rc::Rc};

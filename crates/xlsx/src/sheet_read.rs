@@ -11,15 +11,16 @@ use gridcraft_core::date::{serial_from_ymd, time_fraction};
 use gridcraft_core::{CellError, CellRef, DateSystem, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use gridcraft_formula::Expr;
 use gridcraft_model::{
-    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Comment, CondFormat, EditRange, ErrorStyle, FilterCriterion, Formula, Hyperlink, LineInfo,
-    NoteBox, NoteCorner, Orientation, PageOrder, PasswordHash, Sheet, SheetProtection, Sparkline, SparklineKind, Style, Table, TableColumn, TotalsFn,
-    Validation, ValidationKind, XmlColumnPr,
+    AutoFilter, Cell, CellRuns, CfOperator, CfRule, CfValueKind, Comment, CondFormat, EditRange, ErrorStyle, FilterCriterion, Formula, Hyperlink,
+    LineInfo, NoteBox, NoteCorner, Orientation, PageOrder, PasswordHash, Sheet, SheetProtection, Sparkline, SparklineKind, Style, Table, TableColumn,
+    TotalsFn, Validation, ValidationKind, XmlColumnPr,
 };
 
 use crate::IoError;
 use crate::fmla::{from_file, unwrap_google_sheets};
 use crate::package::{Rel, craft_error};
 use crate::read::Ctx;
+use crate::runs::{self, Si};
 use crate::styles::read_color;
 use crate::tables::{col_width_to_px, paper_name, pt_to_px};
 use crate::xml::{self, El};
@@ -765,17 +766,32 @@ fn read_craft_row(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, row: &
 
 fn read_craft_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &craft_xlsx::Cell, pos: CellRef) {
     let style = cx.style((c.style != 0).then_some(c.style));
+    // The cell's rich-text runs, when its string item carries any worth keeping; attached to
+    // the side-table only after the final value is known (issue #774).
+    let mut runs: Option<CellRuns> = None;
     let value = match &c.value {
         CraftValue::Empty => Value::Empty,
         CraftValue::Shared(i) => match cx.sst.get(*i as usize) {
-            Some(s) => Value::Text(s.clone()),
+            Some(si) => {
+                // Parse-time charging bounds building each item once; this per-reference charge
+                // bounds total *stored* runs, so one rich item referenced by a huge number of
+                // cells stops attaching at the budget and they keep their plain text.
+                runs = si.runs.as_ref().filter(|cr| runs::runs_fits(&mut cx.run_budget, cr.runs.len())).cloned();
+                Value::Text(si.text.clone())
+            }
             None => {
                 cx.warn("some cells refer to missing shared strings");
                 Value::Empty
             }
         },
         CraftValue::Text(t) => Value::Text(t.as_ref().into()),
-        CraftValue::Inline(s) => Value::Text(s.text.as_ref().into()),
+        CraftValue::Inline(s) => {
+            if !s.runs.is_empty() {
+                let item = crate::drawing::from_craft_el(&s.to_el("is"));
+                runs = Si::parse(&item, &cx.palette, &mut cx.run_budget).runs;
+            }
+            Value::Text(s.text.as_ref().into())
+        }
         CraftValue::Bool(b) => Value::Bool(*b),
         CraftValue::Error(e) => Value::Error(map_craft_error(*e)),
         CraftValue::Date(d) => match parse_iso_datetime(d, cx.date_system) {
@@ -849,6 +865,13 @@ fn read_craft_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &c
         && let Some(r) = st.dynamic.last().filter(|r| r.start == pos)
     {
         sheet.spill_ranges.insert(pos, *r);
+    }
+    // Runs attach only to the final text value: a spilled cell's cached value was just emptied.
+    if let Some(cr) = runs
+        && let Value::Text(t) = &value
+        && cr.valid_for(t)
+    {
+        sheet.cell_runs.insert(pos, cr);
     }
     sheet.cells.set(pos, Cell { value, formula: formula.map(Arc::new), style, py });
 }
@@ -1130,6 +1153,7 @@ mod tests {
             python: Default::default(),
             chart_parts: vec![],
             cells: 0,
+            run_budget: 1 << 20,
             shared_formula_bytes: 0,
             legacy_formulas: vec![],
             pivot_charts: vec![],

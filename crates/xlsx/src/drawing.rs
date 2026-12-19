@@ -79,7 +79,7 @@ fn placement_to_anchor(p: &CraftPlacement, sheet: &Sheet) -> Anchor {
     }
 }
 
-fn from_craft_el(e: &craft_xml::El) -> El {
+pub(crate) fn from_craft_el(e: &craft_xml::El) -> El {
     let name = e.name.split_once(':').map_or(e.name.as_str(), |(_, local)| local).to_string();
     let attrs = e.attrs.iter().map(|(k, v)| (k.split_once(':').map_or(k.as_str(), |(_, local)| local).to_string(), v.clone())).collect();
     let mut children = Vec::new();

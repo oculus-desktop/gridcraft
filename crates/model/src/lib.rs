@@ -15,6 +15,7 @@ pub mod paper;
 pub mod password;
 pub mod preserved;
 pub mod python;
+mod runs;
 pub mod sheet;
 pub mod store;
 pub mod style;
@@ -26,6 +27,7 @@ pub use macros::*;
 pub use password::PasswordHash;
 pub use preserved::{Preserved, PreservedChart, PreservedPart, PreservedRel, PreservedSheet, PreservedXml};
 pub use python::{PyCode, PyOutput};
+pub use runs::{CellRuns, MAX_RUNS_PER_CELL, Run, RunFont};
 pub use sheet::{DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, LineIndex, Sheet, SheetUid, SheetViewMode, Visibility, points_to_chars};
 pub use store::CellStore;
 pub use style::{
