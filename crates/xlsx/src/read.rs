@@ -507,7 +507,10 @@ pub fn read_xlsx<'a>(bytes: &'a [u8], opts: crate::ReadOptions<'a>) -> Result<(W
                 chart_names.push((lname, crate::fmla::from_file(&crate::chart::chart_ref_from_file(text))));
                 continue;
             }
-            if lname == "_xlnm.print_area" || lname == "_xlnm.print_titles" {
+            // A print name whose cells were deleted (`Sheet1!#REF!`) sets nothing, but is kept as
+            // a name so that saving does not drop it, as Excel keeps it.
+            let broken = text.contains("#REF!") && parse_print_area(text).is_none() && parse_print_titles(text) == (None, None);
+            if (lname == "_xlnm.print_area" || lname == "_xlnm.print_titles") && !broken {
                 if let Some(si) = scope
                     && let Some(sheet) = wb.sheet_mut(si)
                 {

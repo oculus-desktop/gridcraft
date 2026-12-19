@@ -2715,3 +2715,32 @@ fn issue_778_full_workbook_import_save_reopen_roundtrip() {
     let out_chart = read_part("xl/charts/chart1.xml");
     assert!(out_chart.contains("<c:numCache>") && out_chart.contains("<c:v>42.5</c:v>"), "{out_chart}");
 }
+
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), test)]
+fn broken_print_names_survive_saving() {
+    let mut wb = sample();
+    wb.sheet_mut(0).unwrap().print.print_area = None;
+    let title = DefinedName {
+        identity: Default::default(),
+        name: "_xlnm.Print_Titles".into(),
+        scope: Some(0),
+        formula: format!("{}!#REF!", "Sheet1"),
+        comment: String::new(),
+        hidden: false,
+    };
+    wb.sheet_mut(0).unwrap().print.title_rows = None;
+    wb.sheet_mut(0).unwrap().print.title_cols = None;
+    wb.names.push(title.clone());
+    wb.names.push(DefinedName { name: "_xlnm.Print_Area".into(), ..title });
+    let (back, _) = read_xlsx(&write_xlsx(&wb).unwrap()).unwrap();
+    for name in ["_xlnm.Print_Titles", "_xlnm.Print_Area"] {
+        assert!(back.names.iter().any(|n| n.name == name && n.scope == Some(0) && n.formula.ends_with("#REF!")), "{name}");
+    }
+    // A print area chosen afterwards replaces the broken name.
+    let mut wb = back;
+    wb.sheet_mut(0).unwrap().print.print_area = Some(rr("A1:B2"));
+    let (back, _) = read_xlsx(&write_xlsx(&wb).unwrap()).unwrap();
+    assert_eq!(back.sheet(0).unwrap().print.print_area, Some(rr("A1:B2")));
+    assert!(!back.names.iter().any(|n| n.name == "_xlnm.Print_Area"));
+}

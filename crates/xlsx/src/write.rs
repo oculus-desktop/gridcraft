@@ -656,6 +656,14 @@ fn write_defined_names(wb: &Workbook, kept: &crate::passthrough::WorkbookKept, c
         {
             continue;
         }
+        // A broken print name read from the file gives way to a print area or titles set since.
+        let print = n.scope.and_then(|sc| wb.sheets.get(sc)).map(|s| &s.print);
+        if print.is_some_and(|p| {
+            (n.name.eq_ignore_ascii_case("_xlnm.Print_Area") && p.print_area.is_some())
+                || (n.name.eq_ignore_ascii_case("_xlnm.Print_Titles") && (p.title_rows.is_some() || p.title_cols.is_some()))
+        }) {
+            continue;
+        }
         let _ = write!(names, "<definedName name=\"{}\"", esc_attr(&n.name));
         if let Some(sc) = n.scope {
             let _ = write!(names, " localSheetId=\"{}\"", kept.file_index(sc));
